@@ -88,6 +88,57 @@ def compile_wasm(core, source, output, exports=EXPORTS, flags=SHIPPED, units=('u
     ], check=True)
 
 
+def imports(module):
+    """What a Wasm module asks its host for, as `module.name`."""
+    data, at = Path(module).read_bytes(), 8
+
+    def number():
+        nonlocal at
+        value = shift = 0
+        while True:
+            byte = data[at]
+            at += 1
+            value |= (byte & 0x7f) << shift
+            shift += 7
+            if byte < 0x80:
+                return value
+
+    def name():
+        nonlocal at
+        length = number()
+        at += length
+        return data[at - length:at].decode()
+
+    def limits():
+        if number() & 1:
+            number()
+        number()
+
+    found = []
+    while at < len(data):
+        section, size = data[at], (at := at + 1) and number()
+        end = at + size
+        if section == 2:
+            for _ in range(number()):
+                found.append(f'{name()}.{name()}')
+                kind = data[at]
+                at += 1
+                if kind == 0:
+                    number()
+                elif kind == 1:
+                    at += 1
+                    limits()
+                elif kind == 2:
+                    limits()
+                elif kind == 3:
+                    at += 2
+                else:
+                    at += 1
+                    number()
+        at = end
+    return found
+
+
 def pointing_profiles(folder=ROOT / 'profiles'):
     """Read the catalog. Every profile needs a report in verified.json, under
     a hash of the whole profile, so none can change without being tested again."""
@@ -110,6 +161,9 @@ def build(site=SITE):
             shutil.rmtree(site)
         shutil.copytree(ROOT / 'web', site)
         compile_wasm(core, ROOT / 'core/player.c', site / 'player.wasm')
+        # The page gives the module nothing, so it must not ask for anything.
+        if asked := imports(site / 'player.wasm'):
+            raise SystemExit('player.wasm imports ' + ', '.join(asked))
     index = site / 'index.html'
     index.write_text(index.read_text().replace(
         '</head>', f'  <script id="profiles" type="application/json">{profiles}</script>\n  </head>', 1))
