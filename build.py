@@ -78,12 +78,15 @@ UNPATCHED = ('-O2', '-mllvm', '-wasm-enable-sjlj')
 
 def compile_wasm(core, source, output, exports=EXPORTS, flags=SHIPPED, units=('unity.c',), strip=True):
     compiler, sysroot = wasi_tools()
+    # The C library is named in full. With -flto an SDK that also has a bitcode
+    # build of it would link that one for `-lc`, and it leaves an import of
+    # random_get in the module.
     subprocess.run([
         compiler, '--target=wasm32-wasi', f'--sysroot={sysroot}', '-DNDEBUG',
         *flags, f'-I{core}', f'-I{ROOT / "core"}', '-nostdlib',
         '-Wl,--no-entry', '-Wl,--strip-all' if strip else '-Wl,--strip-debug',
         *(f'-Wl,--export={name}' for name in exports),
-        source, *(core / unit for unit in units), '-lc',
+        source, *(core / unit for unit in units), sysroot / 'lib/wasm32-wasi/libc.a',
         *(['-lsetjmp'] if '-wasm-enable-sjlj' in flags else []), '-o', output,
     ], check=True)
 
