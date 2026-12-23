@@ -1,0 +1,70 @@
+{
+  "version": 1,
+  "profiles": [
+    {
+      "name": "Lemmings (NA)",
+      "mode": "Levels for one player",
+      "sha1": "83aebf600069cf053282e813d3ab4910f586706e",
+      "guard": [
+        {
+          "address": "F9DC",
+          "equals": "29BA"
+        },
+        {
+          "address": "FE00",
+          "equals": "00"
+        },
+        {
+          "address": "F4D3",
+          "equals": "00"
+        }
+      ],
+      "x": {
+        "address": "F46C",
+        "type": "uint16",
+        "min": 0,
+        "max": 239
+      },
+      "y": {
+        "address": "F46E",
+        "type": "uint16",
+        "min": 0,
+        "max": 191
+      },
+      "display": {
+        "width": 256,
+        "height": 224,
+        "offsetX": 8,
+        "offsetY": 8,
+        "scaleX": 1,
+        "scaleY": 1
+      },
+      "button": "C",
+      "clickFrames": 6,
+      "edges": [
+        "Left",
+        "Right"
+      ],
+      "menus": [
+        {
+          "guard": [
+            {
+              "address": "F9DC",
+              "equals": "1732"
+            }
+          ],
+          "button": "Start"
+        },
+        {
+          "guard": [
+            {
+              "address": "FE00",
+              "equals": "FF"
+            }
+          ],
+          "button": "Start"
+        }
+      ]
+    }
+  ]
+}

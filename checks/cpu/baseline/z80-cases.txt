@@ -1,0 +1,137 @@
+mode 0 runs the FF on the bus, RST 38h
+  13 cycles: pc 0038 sp 7ffe af 0000 r 01 iff 00  w7fff=01 w7ffe=00
+  manual: agrees
+mode 1
+  13 cycles: pc 0038 sp 7ffe af 0000 r 01 iff 00  w7fff=01 w7ffe=00
+  manual: agrees
+mode 2 reads the vector at I:FF
+  19 cycles: pc 0200 sp 7ffe af 0000 r 01 iff 00  w7fff=01 w7ffe=00 r90ff=00 r9100=02
+  manual: agrees
+IM 2 selects mode 2, IM 0 mode 0
+   8 cycles: pc 0102 sp 8000 af 0000 r 02 iff 00  r0100=ed r0101=5e
+   8 cycles: pc 0104 sp 8000 af 0000 r 04 iff 00  r0102=ed r0103=46
+  manual: agrees
+EI, INC A: accepted after INC A
+   4 cycles: pc 0101 sp 8000 af 0000 r 01 iff 11  r0100=fb
+   4 cycles: pc 0102 sp 8000 af 0100 r 02 iff 11  r0101=3c
+  13 cycles: pc 0038 sp 7ffe af 0100 r 03 iff 00  w7fff=01 w7ffe=02
+  manual: agrees
+EI, EI, INC A: accepted after INC A
+   4 cycles: pc 0101 sp 8000 af 0000 r 01 iff 11  r0100=fb
+   4 cycles: pc 0102 sp 8000 af 0000 r 02 iff 11  r0101=fb
+   4 cycles: pc 0103 sp 8000 af 0100 r 03 iff 11  r0102=3c
+  13 cycles: pc 0038 sp 7ffe af 0100 r 04 iff 00  w7fff=01 w7ffe=03
+  manual: agrees
+EI, RET: the return address has left the stack before the next interrupt
+   4 cycles: pc 0101 sp 7ffe af 0000 r 01 iff 11  r0100=fb
+  10 cycles: pc 9000 sp 8000 af 0000 r 02 iff 11  r0101=c9 r7ffe=00 r7fff=90
+  13 cycles: pc 0038 sp 7ffe af 0000 r 03 iff 00  w7fff=90 w7ffe=00
+  manual: agrees
+EI, DI: not accepted
+   4 cycles: pc 0101 sp 8000 af 0000 r 01 iff 11  r0100=fb
+   4 cycles: pc 0102 sp 8000 af 0000 r 02 iff 00  r0101=f3
+   4 cycles: pc 0103 sp 8000 af 0100 r 03 iff 00  r0102=3c
+  manual: agrees
+EI, HALT: accepted right after HALT
+   4 cycles: pc 0101 sp 8000 af 0000 r 01 iff 11  r0100=fb
+   4 cycles: pc 0102 sp 8000 af 0000 r 02 iff 11 halted  r0101=76
+  13 cycles: pc 0038 sp 7ffe af 0000 r 03 iff 00  w7fff=01 w7ffe=02
+  manual: agrees
+line released before EI: no interrupt
+   4 cycles: pc 0101 sp 8000 af 0000 r 01 iff 00  r0100=00
+   4 cycles: pc 0102 sp 8000 af 0000 r 02 iff 11  r0101=fb
+   4 cycles: pc 0103 sp 8000 af 0100 r 03 iff 11  r0102=3c
+   4 cycles: pc 0104 sp 8000 af 0200 r 04 iff 11  r0103=3c
+  manual: agrees
+line held while a short handler ends: a second interrupt
+  13 cycles: pc 0038 sp 7ffe af 0000 r 01 iff 00  w7fff=01 w7ffe=00
+   4 cycles: pc 0039 sp 7ffe af 0000 r 02 iff 11  r0038=fb
+  10 cycles: pc 0100 sp 8000 af 0000 r 03 iff 11  r0039=c9 r7ffe=00 r7fff=01
+  13 cycles: pc 0038 sp 7ffe af 0000 r 04 iff 00  w7fff=01 w7ffe=00
+  manual: agrees
+line released while the handler runs: one interrupt
+  13 cycles: pc 0038 sp 7ffe af 0000 r 01 iff 00  w7fff=01 w7ffe=00
+   4 cycles: pc 0039 sp 7ffe af 0000 r 02 iff 11  r0038=fb
+  10 cycles: pc 0100 sp 8000 af 0000 r 03 iff 11  r0039=c9 r7ffe=00 r7fff=01
+   4 cycles: pc 0101 sp 8000 af 0100 r 04 iff 11  r0100=3c
+   4 cycles: pc 0102 sp 8000 af 0200 r 05 iff 11  r0101=3c
+  manual: agrees
+line raised during an instruction: accepted at its end
+  11 cycles: pc 0101 sp 8000 af 0000 r 01 iff 11  r0100=34 r0000=00 w0000=01
+  13 cycles: pc 0038 sp 7ffe af 0000 r 02 iff 00  w7fff=01 w7ffe=01
+  manual: agrees
+DD, DD, FD, LD IY,nn: accepted after the whole instruction
+   4 cycles: pc 0101 sp 8000 af 0000 r 01 iff 11  r0100=dd
+   4 cycles: pc 0102 sp 8000 af 0000 r 02 iff 11  r0101=dd
+   4 cycles: pc 0103 sp 8000 af 0000 r 03 iff 11  r0102=fd
+  10 cycles: pc 0106 sp 8000 af 0000 r 04 iff 11  r0103=21 r0104=34 r0105=12
+  13 cycles: pc 0038 sp 7ffe af 0000 r 05 iff 00  w7fff=01 w7ffe=06
+  manual: agrees
+EI, then a prefixed instruction: accepted after it
+   4 cycles: pc 0101 sp 8000 af 0000 r 01 iff 11  r0100=fb
+   4 cycles: pc 0102 sp 8000 af 0000 r 02 iff 11  r0101=dd
+   6 cycles: pc 0103 sp 8000 af 0000 r 03 iff 11  r0102=23
+  13 cycles: pc 0038 sp 7ffe af 0000 r 04 iff 00  w7fff=01 w7ffe=03
+  manual: agrees
+HALT with interrupts on: waits, then resumes behind itself
+   4 cycles: pc 0101 sp 8000 af 0000 r 01 iff 11 halted  r0100=76
+   4 cycles: pc 0101 sp 8000 af 0000 r 02 iff 11 halted 
+   4 cycles: pc 0101 sp 8000 af 0000 r 03 iff 11 halted 
+   4 cycles: pc 0101 sp 8000 af 0000 r 04 iff 11 halted 
+   4 cycles: pc 0101 sp 8000 af 0000 r 05 iff 11 halted 
+   4 cycles: pc 0101 sp 8000 af 0000 r 06 iff 11 halted 
+  13 cycles: pc 0038 sp 7ffe af 0000 r 07 iff 00  w7fff=01 w7ffe=01
+  14 cycles: pc 0101 sp 8000 af 0000 r 09 iff 00  r0038=ed r0039=4d r7ffe=01 r7fff=01
+   4 cycles: pc 0102 sp 8000 af 0100 r 0a iff 00  r0101=3c
+  manual: agrees
+HALT in mode 2
+   4 cycles: pc 0101 sp 8000 af 0000 r 01 iff 11 halted  r0100=76
+   4 cycles: pc 0101 sp 8000 af 0000 r 02 iff 11 halted 
+  19 cycles: pc 0200 sp 7ffe af 0000 r 03 iff 00  w7fff=01 w7ffe=01 r90ff=00 r9100=02
+  manual: agrees
+HALT with interrupts off: only a reset ends it
+   4 cycles: pc 0101 sp 8000 af 0000 r 01 iff 00 halted  r0100=76
+   4 cycles: pc 0101 sp 8000 af 0000 r 02 iff 00 halted 
+   4 cycles: pc 0101 sp 8000 af 0000 r 03 iff 00 halted 
+   4 cycles: pc 0101 sp 8000 af 0000 r 04 iff 00 halted 
+   4 cycles: pc 0001 sp 8000 af 0100 r 01 iff 00  r0000=3c
+  manual: agrees
+LDIR is interrupted between transfers and continues
+  21 cycles: pc 0100 sp 8000 af 0004 r 02 iff 11  r0100=ed r0101=b0 r9000=01 w9100=01
+  13 cycles: pc 0038 sp 7ffe af 0004 r 03 iff 00  w7fff=01 w7ffe=00
+  14 cycles: pc 0100 sp 8000 af 0004 r 05 iff 00  r0038=ed r0039=4d r7ffe=00 r7fff=01
+  21 cycles: pc 0100 sp 8000 af 0004 r 07 iff 00  r0100=ed r0101=b0 r9001=02 w9101=02
+  16 cycles: pc 0102 sp 8000 af 0020 r 09 iff 00  r0100=ed r0101=b0 r9002=03 w9102=03
+  manual: agrees
+OTIR
+  21 cycles: pc 0100 sp 8000 af 0004 r 02 iff 00  r0100=ed r0101=b3 r9000=55 o017f=55
+  16 cycles: pc 0102 sp 8000 af 0042 r 04 iff 00  r0100=ed r0101=b3 r9001=aa o007f=aa
+  manual: agrees
+RETN restores IFF1 from IFF2
+  14 cycles: pc 0000 sp 8002 af 0000 r 02 iff 11  r0100=ed r0101=45 r8000=00 r8001=00
+  manual: agrees
+DI, LD A,I, EI, LD A,I: P/V follows IFF2
+   4 cycles: pc 0101 sp 8000 af 0000 r 01 iff 00  r0100=f3
+   9 cycles: pc 0103 sp 8000 af 9080 r 03 iff 00  r0101=ed r0102=57
+   4 cycles: pc 0104 sp 8000 af 9080 r 04 iff 11  r0103=fb
+   9 cycles: pc 0106 sp 8000 af 9084 r 06 iff 11  r0104=ed r0105=57
+  manual: agrees
+LD A,I interrupted at its end: P/V reads 0 although interrupts were on
+   9 cycles: pc 0102 sp 8000 af 9084 r 02 iff 11  r0100=ed r0101=57
+  13 cycles: pc 0038 sp 7ffe af 9084 r 03 iff 00  w7fff=01 w7ffe=02
+  manual: differs
+reset
+  19 cycles: pc 0200 sp 7ffe af 0000 r 56 iff 00  w7fff=01 w7ffe=00 r90ff=00 r9100=02
+  manual: agrees
+reset leaves the interrupt line alone: EI, NOP, then the interrupt
+   4 cycles: pc 0001 sp 7ffe af 0000 r 01 iff 11  r0000=fb
+   4 cycles: pc 0002 sp 7ffe af 0000 r 02 iff 11  r0001=00
+  13 cycles: pc 0038 sp 7ffc af 0000 r 03 iff 00  w7ffd=00 w7ffc=02
+  manual: agrees
+LD HL,(FFFF) and EX (SP),HL at FFFF wrap to 0000
+  16 cycles: pc 0103 sp ffff af 0000 r 01 iff 00  r0100=2a r0101=ff r0102=ff rffff=34 r0000=12
+  19 cycles: pc 0104 sp ffff af 0000 r 02 iff 00  r0103=e3 rffff=34 r0000=12 w0000=12 wffff=34
+  manual: agrees
+256 random programs of 4,000 steps
+  5897 interrupts, 1805 HALTs, 1580 resets, hash 37a6284a00d8b66e
+  manual: agrees

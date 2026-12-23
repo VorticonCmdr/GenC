@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="dark" />
+    <title>GenC · WebAssembly player</title>
+    <link rel="icon" href="icon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="player.css" />
+    <script type="module" src="player.js"></script>
+  </head>
+  <body>
+    <header>
+      <div class="brand"><img src="icon.svg" alt="" width="30" height="30" /> GenC</div>
+      <span class="credit">Powered by ClownMDEmu</span>
+    </header>
+    <main>
+      <div id="viewport">
+        <canvas id="screen" width="320" height="224" aria-label="Game display"></canvas>
+        <div id="welcome">
+          <button class="primary" id="choose" disabled>Open ROM</button>
+          <p>or drop a .md, .gen, .bin, .smd or .zip file</p>
+          <p>For a Mega CD disc, choose the .cue and all of its files, or an .iso</p>
+          <p class="quiet">Your file stays in this browser. No games are included.</p>
+        </div>
+        <button id="overlay" class="primary" hidden>Resume</button>
+        <p id="toast" aria-hidden="true" hidden></p>
+        <div id="drop" hidden>Drop ROM here</div>
+      </div>
+      <div id="touchpad" role="group" aria-label="Pad 1">
+        <div class="cross" aria-hidden="true"><i></i><i></i></div>
+        <button data-bit="10">Start</button>
+        <div class="faces"><button data-bit="4">A</button><button data-bit="5">B</button><button data-bit="6">C</button></div>
+      </div>
+      <div class="bar">
+        <button id="pause" disabled title="Pause (Space)">Pause</button>
+        <button id="reset" disabled title="Press the console's reset button">Reset</button>
+        <button id="rewind" disabled title="Hold to go back (,)">Rewind</button>
+        <button id="open" disabled>Open ROM</button>
+        <button id="tools" disabled title="Saves and playback (Q)">Saves</button>
+        <span class="gap"></span>
+        <label>Region
+          <select id="region">
+            <option value="0">Auto</option>
+            <option value="1">Americas</option>
+            <option value="2">Japan</option>
+            <option value="3">Europe</option>
+          </select>
+        </label>
+        <button id="mute" aria-pressed="false">Mute</button>
+        <input id="volume" type="range" min="0" max="100" value="65" aria-label="Volume" />
+        <button id="full" title="Full screen">Full screen</button>
+      </div>
+      <div class="bar">
+        <button id="controlsButton" disabled title="Direct pointing and controller ports">Controls</button>
+        <label title="Draws what lies beside the picture. Kept for each cartridge."><input id="wide" type="checkbox" disabled /> Widescreen</label>
+        <button id="lock" hidden title="The mouse of the game follows without limits">Capture mouse</button>
+        <span id="directRow" hidden>
+          <label><input id="direct" type="checkbox" /> Direct pointing</label>
+          <span class="quiet" id="directHint"></span>
+        </span>
+      </div>
+      <p id="status" role="status">Loading the player…</p>
+      <p id="notes"><span id="battery" hidden></span><span id="activity" hidden></span></p>
+      <table id="keys">
+        <caption>Keyboard</caption>
+        <thead><tr><th></th><th>D-pad</th><th>A B C</th><th>X Y Z</th><th>Start</th><th>Mode</th></tr></thead>
+        <tbody id="keyRows"></tbody>
+      </table>
+      <p class="quiet">Standard gamepads work without setup. Space pauses, holding , goes back, Q opens saves and playback.</p>
+      <input id="file" type="file" multiple hidden accept=".md,.gen,.bin,.smd,.68k,.sgd,.zip,.cue,.iso,.img,.wav,.chd" />
+    </main>
+    <dialog id="panel" aria-labelledby="panelTitle">
+      <div class="row">
+        <h2 id="panelTitle">Saves and playback</h2>
+        <button id="closePanel">Close</button>
+      </div>
+      <p id="message" role="status"></p>
+      <h3 id="batteryTitle">Battery save</h3>
+      <p class="quiet" id="batteryInfo"></p>
+      <div class="row">
+        <button id="exportBattery">Export .srm</button>
+        <button id="importBattery">Import .srm</button>
+      </div>
+      <h3>Save states</h3>
+      <div class="row" id="slots" role="group" aria-label="Slot"></div>
+      <div class="row">
+        <button id="saveState">Save <kbd>T</kbd></button>
+        <button id="loadState">Load <kbd>U</kbd></button>
+        <button id="exportState">Export slot</button>
+        <button id="importState">Import and load</button>
+      </div>
+      <p class="quiet">A state includes the battery save. <kbd>-</kbd> and <kbd>=</kbd> change the slot.</p>
+      <h3>Recording</h3>
+      <div class="row">
+        <button id="recordHere">Record <kbd>R</kbd></button>
+        <button id="recordPower">Record from power-on</button>
+        <button id="stop">Stop</button>
+        <button id="replay">Replay <kbd>P</kbd></button>
+        <button id="exportRecording">Export</button>
+        <button id="importRecording">Import and replay</button>
+      </div>
+      <p class="quiet" id="recordingInfo"></p>
+      <input id="batteryFile" type="file" hidden accept=".srm,.sav,.brm" />
+      <input id="stateFile" type="file" hidden accept=".state" />
+      <input id="recordingFile" type="file" hidden accept=".json" />
+    </dialog>
+    <dialog id="controls" aria-labelledby="controlsTitle">
+      <div class="row">
+        <h2 id="controlsTitle">Controls</h2>
+        <button id="closeControls">Close</button>
+      </div>
+      <p class="quiet" id="controlsNote" role="status"></p>
+      <h3>Controller ports</h3>
+      <div class="row">
+        <label>Port 1 <select id="port1"><option value="pad">Pad</option><option value="mouse">Sega Mouse</option></select></label>
+        <label>Port 2 <select id="port2"><option value="pad">Pad</option><option value="mouse">Sega Mouse</option></select></label>
+        <label id="targetRow">Your mouse moves <select id="target"><option value="0">Mouse 1</option><option value="1">Mouse 2</option></select></label>
+      </div>
+      <p class="quiet">Only for games made for the Sega Mouse. Kept per cartridge. Some games look for it only at the start, so reset them.</p>
+      <div id="bindings">
+        <h3>Direct pointing</h3>
+        <div class="row">
+          <label>Left click <select name="left"></select></label>
+          <label>Middle click <select name="middle"></select></label>
+          <label>Right click <select name="right"></select></label>
+          <label>Tap <select name="tap"></select></label>
+        </div>
+        <p class="quiet">The cursor of the game goes where you point. Each click is a button of pad 1. Drag a finger to aim.</p>
+      </div>
+    </dialog>
+    <footer>
+      Free software under the <a href="licenses.txt">AGPL-3.0-or-later</a>.
+      <a id="source" hidden>Source code</a>
+    </footer>
+  </body>
+</html>

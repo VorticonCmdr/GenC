@@ -1,0 +1,123 @@
+The PSG adds whole runs of samples between two edges of a channel. A silent channel only counts. Changes no behaviour.
+See docs/m5.md.
+
+--- a/source/psg.c
++++ b/source/psg.c
+@@ -147,10 +147,33 @@
+ 	}
+ }
+ 
++static cc_s16l* AddSamples(cc_s16l *sample_buffer, const size_t total_samples, const cc_s16l sample)
++{
++	size_t i;
++
++	if (sample != 0)
++		for (i = 0; i < total_samples; ++i)
++			sample_buffer[i] += sample;
++
++	return sample_buffer + total_samples;
++}
++
++/* Advances a countdown by up to 'total_samples', but stops in front of the sample on which it expires. */
++static size_t CountDown(cc_u16l* const countdown, const size_t total_samples)
++{
++	const size_t samples_before_expiry = *countdown == 0 ? 0 : *countdown - 1u;
++	const size_t samples = CC_MIN(total_samples, samples_before_expiry);
++
++	*countdown -= samples;
++
++	return samples;
++}
++
+ void PSG_Update(PSG* const psg, cc_s16l* const sample_buffer, const size_t total_frames)
+ {
++	const cc_s16l* const sample_buffer_end = sample_buffer + total_frames;
++
+ 	size_t i;
+-	size_t j;
+ 	cc_s16l *sample_buffer_pointer;
+ 
+ 	/* Do the tone channels. */
+@@ -162,25 +185,31 @@
+ 
+ 			sample_buffer_pointer = sample_buffer;
+ 
+-			for (j = 0; j < total_frames; ++j)
++			/* Curiously, the phase never changes if the frequency is at its maximum.
++			   This can be exploited to play PCM samples. After Burner II relies on this. */
++			if (tone->countdown_master == 0)
++			{
++				tone->countdown -= CC_MIN(total_frames, tone->countdown);
++				AddSamples(sample_buffer, total_frames, psg_volumes[tone->attenuation][tone->output_bit]);
++				continue;
++			}
++
++			for (;;)
+ 			{
+ 				/* This countdown is responsible for the channel's frequency. */
+-				if (tone->countdown != 0)
+-					--tone->countdown;
+-
+-				/* Curiously, the phase never changes if the frequency is at its maximum.
+-				   This can be exploited to play PCM samples. After Burner II relies on this. */
+-				if (tone->countdown_master != 0 && tone->countdown == 0)
+-				{
+-					/* Reset the countdown. */
+-					tone->countdown = tone->countdown_master;
+-
+-					/* Switch from positive phase to negative phase and vice versa. */
+-					tone->output_bit = !tone->output_bit;
+-				}
+-
+-				/* Output a sample. */
+-				*sample_buffer_pointer++ += psg_volumes[tone->attenuation][tone->output_bit];
++				sample_buffer_pointer = AddSamples(sample_buffer_pointer, CountDown(&tone->countdown, sample_buffer_end - sample_buffer_pointer), psg_volumes[tone->attenuation][tone->output_bit]);
++
++				if (sample_buffer_pointer == sample_buffer_end)
++					break;
++
++				/* Reset the countdown. */
++				tone->countdown = tone->countdown_master;
++
++				/* Switch from positive phase to negative phase and vice versa. */
++				tone->output_bit = !tone->output_bit;
++
++				/* Output the sample on which that happened. */
++				sample_buffer_pointer = AddSamples(sample_buffer_pointer, 1, psg_volumes[tone->attenuation][tone->output_bit]);
+ 			}
+ 		}
+ 	}
+@@ -190,13 +219,14 @@
+ 		/* Do the noise channel. */
+ 		sample_buffer_pointer = sample_buffer;
+ 
+-		for (j = 0; j < total_frames; ++j)
++		for (;;)
+ 		{
+ 			/* This countdown is responsible for the channel's frequency. */
+-			if (psg->state.noise.countdown != 0)
+-				--psg->state.noise.countdown;
+-
+-			if (psg->state.noise.countdown == 0)
++			sample_buffer_pointer = AddSamples(sample_buffer_pointer, CountDown(&psg->state.noise.countdown, sample_buffer_end - sample_buffer_pointer), psg_volumes[psg->state.noise.attenuation][psg->state.noise.real_output_bit]);
++
++			if (sample_buffer_pointer == sample_buffer_end)
++				break;
++
+ 			{
+ 				/* Reset the countdown. */
+ 				if (psg->state.noise.frequency_mode == 3)
+@@ -227,8 +257,8 @@
+ 				}
+ 			}
+ 
+-			/* Output a sample. */
+-			*sample_buffer_pointer++ += psg_volumes[psg->state.noise.attenuation][psg->state.noise.real_output_bit];
+-		}
+-	}
+-}
++			/* Output the sample on which that happened. */
++			sample_buffer_pointer = AddSamples(sample_buffer_pointer, 1, psg_volumes[psg->state.noise.attenuation][psg->state.noise.real_output_bit]);
++		}
++	}
++}

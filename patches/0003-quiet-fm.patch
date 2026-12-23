@@ -1,0 +1,98 @@
+FM operators that cannot be heard skip the sine and power tables. Changes no behaviour. See docs/m5.md.
+
+An operator whose envelope has run out is idle: only its phase and its envelope counters move, and they still do. A channel
+of four idle operators needs no algorithm. An operator that sounds, but below one step of its output, returns 0 at once.
+
+--- a/source/fm-channel.c
++++ b/source/fm-channel.c
+@@ -98,6 +98,19 @@
+ 	cc_u16f operator_4_sample;
+ 	cc_u16f sample;
+ 
++	if (FM_Operator_IsIdle(operator1) && FM_Operator_IsIdle(operator2) && FM_Operator_IsIdle(operator3) && FM_Operator_IsIdle(operator4))
++	{
++		FM_Operator_ProcessIdle(operator1);
++		FM_Operator_ProcessIdle(operator2);
++		FM_Operator_ProcessIdle(operator3);
++		FM_Operator_ProcessIdle(operator4);
++
++		channel->operator_1_previous_samples[1] = channel->operator_1_previous_samples[0];
++		channel->operator_1_previous_samples[0] = 0;
++
++		return 0;
++	}
++
+ 	/* Compute operator 1's self-feedback modulation. */
+ 	if (channel->feedback_divisor == ComputeFeedbackDivisor(0))
+ 	{
+--- a/source/fm-operator.c
++++ b/source/fm-operator.c
+@@ -407,14 +407,8 @@
+ 	return GetEnvelopeAttenuation(state, amplitude_modulation, amplitude_modulation_shift);
+ }
+ 
+-cc_u16f FM_Operator_Process(FM_Operator* const state, const cc_u8f amplitude_modulation, const cc_u8f amplitude_modulation_shift, const cc_u16f phase_modulation)
+-{
+-	/* Update and obtain phase and make it 10-bit (the upper bits are discarded later). */
+-	const cc_u16f phase = FM_Phase_Increment(&state->phase) >> 10;
+-
+-	/* Update and obtain attenuation (10-bit). */
+-	const cc_u16f attenuation = UpdateEnvelope(state, amplitude_modulation, amplitude_modulation_shift);
+-
++static cc_u16f GetSample(const cc_u16f phase, const cc_u16f attenuation, const cc_u16f phase_modulation)
++{
+ 	/* Modulate the phase. */
+ 	/* The modulation is divided by two because up to two operators can provide modulation at once. */
+ 	const cc_u16f modulated_phase = (phase + phase_modulation / 2) & 0x3FF;
+@@ -442,3 +436,37 @@
+ 	/* Return the sign-extended 14-bit sample. */
+ 	return sample;
+ }
++
++void FM_Operator_ProcessIdle(FM_Operator* const state)
++{
++	FM_Phase_Increment(&state->phase);
++
++	/* Without SSG-EG, the envelope generator has nothing left to do but to count. */
++	if (state->countdown != 1)
++		--state->countdown;
++	else
++		(void)GetEnvelopeDelta(state);
++}
++
++cc_u16f FM_Operator_Process(FM_Operator* const state, const cc_u8f amplitude_modulation, const cc_u8f amplitude_modulation_shift, const cc_u16f phase_modulation)
++{
++	cc_u16f phase, attenuation;
++
++	if (FM_Operator_IsIdle(state))
++	{
++		FM_Operator_ProcessIdle(state);
++		return 0;
++	}
++
++	/* Update and obtain phase and make it 10-bit (the upper bits are discarded later). */
++	phase = FM_Phase_Increment(&state->phase) >> 10;
++
++	/* Update and obtain attenuation (10-bit). */
++	attenuation = UpdateEnvelope(state, amplitude_modulation, amplitude_modulation_shift);
++
++	/* From 13 * 0x100 / 4 on, 'InversePow2' shifts all 13 bits out, whatever the phase adds to it. */
++	if (attenuation >= 0x340)
++		return 0;
++
++	return GetSample(phase, attenuation, phase_modulation);
++}
+--- a/source/fm-operator.h
++++ b/source/fm-operator.h
+@@ -60,6 +60,11 @@
+ #define FM_Operator_SetAmplitudeModulationOn(state, amon) ((state)->amplitude_modulation_on = (amon))
+ #define FM_Operator_SetPhaseModulationAndSensitivity(state, modulation, sensitivity) FM_Phase_SetModulationAndSensitivity(&(state)->phase, modulation, sensitivity)
+ 
++/* The envelope has run out, and will not start again by itself. */
++#define FM_Operator_IsIdle(state) ((state)->attenuation == 0x3FF && (state)->envelope_mode == FM_OPERATOR_ENVELOPE_MODE_RELEASE && !(state)->ssgeg.enabled)
++
++/* What 'FM_Operator_Process' does to an idle operator, whose sample is 0. */
++void FM_Operator_ProcessIdle(FM_Operator *state);
+ cc_u16f FM_Operator_Process(FM_Operator *state, cc_u8f amplitude_modulation, cc_u8f amplitude_modulation_shift, cc_u16f phase_modulation);
+ 
+ #endif /* FM_OPERATOR_H */

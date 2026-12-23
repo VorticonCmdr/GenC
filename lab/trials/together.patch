@@ -1,0 +1,513 @@
+Not enabled, not finished: the seven other trials of this folder in one, to see whether their gains add up.
+Build it with python3 build.py --lab --trial lab/trials/together.patch
+
+--- a/libraries/clown68000/source/common/opcode.c
++++ b/libraries/clown68000/source/common/opcode.c
+@@ -492,6 +492,29 @@
+ 
+ Instruction DecodeOpcode(SplitOpcode* const split_opcode, const unsigned int opcode)
+ {
++	static cc_u8l instructions[0x10000];
++	static cc_bool filled;
++
++	if (!filled)
++	{
++		cc_u32f i;
++
++		filled = cc_true;
++
++		for (i = 0; i < 0x10000; ++i)
++		{
++			SplitOpcode split;
++			split.raw = i;
++			split.bits_6_and_7 = (split.raw >> 6) & 3;
++			split.bit_8 = (split.raw & 0x100) != 0;
++			split.primary_register = (split.raw >> 0) & 7;
++			split.primary_address_mode = (AddressMode)((split.raw >> 3) & 7);
++			split.secondary_address_mode = (AddressMode)((split.raw >> 6) & 7);
++			split.secondary_register = (split.raw >> 9) & 7;
++			instructions[i] = (cc_u8l)GetInstruction(&split);
++		}
++	}
++
+ 	split_opcode->raw = opcode;
+ 
+ 	split_opcode->bits_6_and_7 = (split_opcode->raw >> 6) & 3;
+@@ -502,5 +525,5 @@
+ 	split_opcode->secondary_address_mode = (AddressMode)((split_opcode->raw >> 6) & 7);
+ 	split_opcode->secondary_register = (split_opcode->raw >> 9) & 7;
+ 
+-	return GetInstruction(split_opcode);
++	return (Instruction)instructions[opcode & 0xFFFF];
+ }
+--- a/libraries/clown68000/source/interpreter/clown68000.c
++++ b/libraries/clown68000/source/interpreter/clown68000.c
+@@ -38,6 +38,7 @@
+ #include <assert.h>
+ #include <stdarg.h>
+ #include <stddef.h>
++#include <string.h>
+ 
+ #include "../common/instruction.h"
+ #include "../common/opcode.h"
+@@ -110,6 +111,8 @@
+ 	cc_u32f source_value, destination_value, result_value;
+ 	cc_u32f starting_program_counter;
+ 	cc_bool terminate_early;
++	/* The bus was used for more than plain reads since the last short backward branch. */
++	cc_bool touched;
+ } Stuff;
+ 
+ /* Error callback. */
+@@ -148,10 +151,32 @@
+ 	return address;
+ }
+ 
++static const cc_u16l* PlainMemory(const Clown68000_ReadWriteCallbacks* const callbacks, const cc_u32f word)
++{
++	if (word >= 0x700000)
++		return callbacks->ram != NULL ? &callbacks->ram[word & 0x7FFF] : NULL;
++
++	if (word < 0x100000 && callbacks->rom != NULL)
++	{
++		const cc_u32f index = (cc_u32f)callbacks->rom_banks[word >> 18] << 18 | (word & 0x3FFFF);
++
++		if (index < callbacks->rom_length)
++			return &callbacks->rom[index];
++	}
++
++	return NULL;
++}
++
+ static cc_u32f ReadByte(Stuff *stuff, cc_u32f address)
+ {
+ 	const Clown68000_ReadWriteCallbacks* const callbacks = stuff->callbacks;
+ 	const cc_bool odd = (address & 1) != 0;
++	const cc_u16l* const plain = PlainMemory(callbacks, (address / 2) & 0x7FFFFF);
++
++	if (plain != NULL)
++		return (*plain >> (odd ? 0 : 8)) & 0xFF;
++
++	stuff->touched |= (address & 0xFFFFFF) >= 0x400000 && (address & 0xFFFFFF) < 0xE00000;
+ 
+ 	return (callbacks->read_callback(callbacks->user_data, (address / 2) & 0x7FFFFF, (cc_bool)!odd, odd, stuff->cycles_done, &stuff->terminate_early) >> (odd ? 0 : 8)) & 0xFF;
+ }
+@@ -166,6 +191,15 @@
+ 		Group0Exception(stuff, 3, address, cc_true);
+ 		return 0;
+ 	}
++
++	{
++		const cc_u16l* const plain = PlainMemory(callbacks, (address / 2) & 0x7FFFFF);
++
++		if (plain != NULL)
++			return *plain;
++	}
++
++	stuff->touched |= (address & 0xFFFFFF) >= 0x400000 && (address & 0xFFFFFF) < 0xE00000;
+ 
+ 	return callbacks->read_callback(callbacks->user_data, (address / 2) & 0x7FFFFF, cc_true, cc_true, stuff->cycles_done, &stuff->terminate_early);
+ }
+@@ -204,6 +238,17 @@
+ 	const Clown68000_ReadWriteCallbacks* const callbacks = stuff->callbacks;
+ 	const cc_bool odd = (address & 1) != 0;
+ 	const cc_u16f byte = value & 0xFF;
++	const cc_u32f word = (address / 2) & 0x7FFFFF;
++
++	if (word >= 0x700000 && callbacks->ram != NULL)
++	{
++		stuff->touched = cc_true;
++		cc_u16l* const plain = &callbacks->ram[word & 0x7FFF];
++		*plain = odd ? (*plain & 0xFF00) | byte : (*plain & 0xFF) | byte << 8;
++		return;
++	}
++
++	stuff->touched = cc_true;
+ 
+ 	callbacks->write_callback(callbacks->user_data, (address / 2) & 0x7FFFFF, (cc_bool)!odd, odd, stuff->cycles_done, &stuff->terminate_early, byte | byte << 8);
+ }
+@@ -218,6 +263,15 @@
+ 		Group0Exception(stuff, 3, address, cc_false);
+ 		return;
+ 	}
++
++	if (((address / 2) & 0x7FFFFF) >= 0x700000 && callbacks->ram != NULL)
++	{
++		stuff->touched = cc_true;
++		callbacks->ram[(address / 2) & 0x7FFF] = value & 0xFFFF;
++		return;
++	}
++
++	stuff->touched = cc_true;
+ 
+ 	callbacks->write_callback(callbacks->user_data, (address / 2) & 0x7FFFFF, cc_true, cc_true, stuff->cycles_done, &stuff->terminate_early, value & 0xFFFF);
+ }
+@@ -2484,6 +2538,9 @@
+ cc_u32f Clown68000_DoCycles(Clown68000_State *state, const Clown68000_ReadWriteCallbacks *callbacks, const cc_u32f cycles_to_do)
+ {
+ 	Stuff stuff;
++	Clown68000_State round;
++	cc_u32f round_cycles = 0;
++	cc_bool round_known = cc_false;
+ 
+ 	if (state->halted)
+ 		return cycles_to_do;
+@@ -2494,6 +2551,7 @@
+ 	stuff.cycles_left_in_instruction = 0;
+ 	stuff.cycles_done = 0;
+ 	stuff.terminate_early = cc_false;
++	stuff.touched = cc_true;
+ 
+ 	while ((stuff.cycles_done += stuff.cycles_left_in_instruction) < cycles_to_do && !stuff.terminate_early)
+ 	{
+@@ -2564,7 +2622,31 @@
+ 			state->status_register |= pending_interrupt << 8;
+ 
+ 			callbacks->interrupt_acknowledge_callback(callbacks->user_data);
++			stuff.touched = cc_true;
+ 		}
++
++		if (callbacks->plain_reads && stuff.starting_program_counter - state->program_counter <= 16)
++		{
++			const cc_u32f now = stuff.cycles_done + stuff.cycles_left_in_instruction;
++
++			if (stuff.touched)
++			{
++				round_known = cc_false;
++			}
++			else if (round_known && memcmp(&round, state, sizeof(round)) == 0)
++			{
++				if (now < cycles_to_do)
++					stuff.cycles_done += (cycles_to_do - 1 - now) / (now - round_cycles) * (now - round_cycles);
++			}
++			else
++			{
++				round = *state;
++				round_known = cc_true;
++			}
++
++			round_cycles = stuff.cycles_done + stuff.cycles_left_in_instruction;
++			stuff.touched = cc_false;
++		}
+ 	}
+ 
+ 	return stuff.cycles_done;
+--- a/libraries/clown68000/source/interpreter/clown68000.h
++++ b/libraries/clown68000/source/interpreter/clown68000.h
+@@ -46,6 +46,13 @@
+ 	void (*write_callback)(const void *user_data, cc_u32f address, cc_bool do_high_byte, cc_bool do_low_byte, cc_u32f current_cycle, cc_bool *terminate_early, cc_u16f value);
+ 	void (*interrupt_acknowledge_callback)(const void *user_data);
+ 	const void *user_data;
++	/* Reads below 4 MiB and from 0xE00000 have no side effects. */
++	cc_bool plain_reads;
++	/* Optional: memory that needs no callback. Banks are 512 KiB. */
++	cc_u16l *ram;
++	const cc_u16l *rom;
++	const cc_u8l *rom_banks;
++	cc_u32f rom_length;
+ } Clown68000_ReadWriteCallbacks;
+ 
+ void Clown68000_SetErrorCallback(void (*error_callback)(void *user_data, const char *format, va_list arg), const void *user_data);
+--- a/libraries/clownz80/source/interpreter.c
++++ b/libraries/clownz80/source/interpreter.c
+@@ -88,6 +88,9 @@
+ 	/* Memory accesses take 3 cycles. */
+ 	state->cycles += 3;
+ 
++	if (address < 0x4000 && callbacks->ram != NULL)
++		return callbacks->ram[address & 0x1FFF];
++
+ 	return callbacks->read((void*)callbacks->user_data, address);
+ }
+ 
+--- a/libraries/clownz80/source/interpreter.h
++++ b/libraries/clownz80/source/interpreter.h
+@@ -26,6 +26,8 @@
+ 	void (*write)(void *user_data, cc_u16f address, cc_u16f value);
+ 	CC_ATTRIBUTE_PRINTF(2, 3) void (*log)(void *user_data, const char* const format, ...);
+ 	const void *user_data;
++	/* Optional: 8 KiB that are read and mirrored below 0x4000. */
++	const cc_u8l *ram;
+ } ClownZ80_ReadAndWriteCallbacks;
+ 
+ void ClownZ80_Constant_Initialise(void);
+--- a/source/bus-main-m68k.c
++++ b/source/bus-main-m68k.c
+@@ -264,12 +264,20 @@
+ 	}
+ 	else
+ 	{
+-		Clown68000_ReadWriteCallbacks m68k_read_write_callbacks;
++		Clown68000_ReadWriteCallbacks m68k_read_write_callbacks = {0};
+ 
+ 		m68k_read_write_callbacks.read_callback = M68kReadCallback;
+ 		m68k_read_write_callbacks.write_callback = M68kWriteCallback;
+ 		m68k_read_write_callbacks.interrupt_acknowledge_callback = M68kInterruptAcknowledgeCallback;
+ 		m68k_read_write_callbacks.user_data = other_state;
++		m68k_read_write_callbacks.plain_reads = clownmdemu->state.cartridge_inserted;
++		m68k_read_write_callbacks.ram = clownmdemu->state.m68k.ram;
++		if (clownmdemu->state.cartridge_inserted)
++		{
++			m68k_read_write_callbacks.rom = clownmdemu->cartridge_buffer;
++			m68k_read_write_callbacks.rom_banks = clownmdemu->state.cartridge_bankswitch;
++			m68k_read_write_callbacks.rom_length = clownmdemu->cartridge_buffer_length;
++		}
+ 
+ 		return Clown68000_DoCycles(&clownmdemu->m68k, &m68k_read_write_callbacks, CC_DIVIDE_CEILING(total_cycles, CLOWNMDEMU_M68K_CLOCK_DIVIDER)) * CLOWNMDEMU_M68K_CLOCK_DIVIDER;
+ 	}
+@@ -1153,7 +1161,7 @@
+ 						case (0xA12000 - 0xA12000) / 2:
+ 						{
+ 							/* RESET, HALT */
+-							Clown68000_ReadWriteCallbacks m68k_read_write_callbacks;
++							Clown68000_ReadWriteCallbacks m68k_read_write_callbacks = {0};
+ 
+ 							const cc_bool interrupt = (high_byte & (1 << 0)) != 0;
+ 							const cc_bool bus_request = (low_byte & (1 << 1)) != 0;
+--- a/source/bus-sub-m68k.c
++++ b/source/bus-sub-m68k.c
+@@ -418,7 +418,7 @@
+ 	CPUCallbackUserData* const other_state = (CPUCallbackUserData*)user_data;
+ 	ClownMDEmu* const clownmdemu = other_state->clownmdemu;
+ 
+-	Clown68000_ReadWriteCallbacks m68k_read_write_callbacks;
++	Clown68000_ReadWriteCallbacks m68k_read_write_callbacks = {0};
+ 
+ 	m68k_read_write_callbacks.read_callback = MCDM68kReadCallback;
+ 	m68k_read_write_callbacks.write_callback = MCDM68kWriteCallback;
+--- a/source/bus-z80.c
++++ b/source/bus-z80.c
+@@ -35,6 +35,7 @@
+ 	z80_read_write_callbacks.write = Z80WriteCallback;
+ 	z80_read_write_callbacks.log = Z80LogCallback;
+ 	z80_read_write_callbacks.user_data = other_state;
++	z80_read_write_callbacks.ram = clownmdemu->state.z80.ram;
+ 
+ 	SyncCPUCommon(clownmdemu, &other_state->sync.z80, target_cycle.cycle, z80_not_running, SyncZ80Callback, &z80_read_write_callbacks);
+ }
+--- a/source/clownmdemu.c
++++ b/source/clownmdemu.c
+@@ -552,6 +552,7 @@
+ 
+ 	callback_user_data.clownmdemu = clownmdemu;
+ 
++	memset(&m68k_read_write_callbacks, 0, sizeof m68k_read_write_callbacks);
+ 	m68k_read_write_callbacks.user_data = &callback_user_data;
+ 
+ 	m68k_read_write_callbacks.read_callback = M68kReadCallback;
+--- a/source/fm-operator.c
++++ b/source/fm-operator.c
+@@ -413,7 +413,25 @@
+ 	const cc_u16f phase = FM_Phase_Increment(&state->phase) >> 10;
+ 
+ 	/* Update and obtain attenuation (10-bit). */
+-	const cc_u16f attenuation = UpdateEnvelope(state, amplitude_modulation, amplitude_modulation_shift);
++	cc_u16f attenuation;
++
++	if (state->envelope_mode == FM_OPERATOR_ENVELOPE_MODE_RELEASE && state->attenuation == 0x3FF && !state->ssgeg.enabled)
++	{
++		if (state->countdown != 1)
++			--state->countdown;
++		else
++			GetEnvelopeDelta(state);
++
++		return 0;
++	}
++
++	attenuation = UpdateEnvelope(state, amplitude_modulation, amplitude_modulation_shift);
++
++	/* 'InversePow2' shifts everything out from here on. */
++	if (attenuation >= 0x340)
++		return 0;
++
++	{
+ 
+ 	/* Modulate the phase. */
+ 	/* The modulation is divided by two because up to two operators can provide modulation at once. */
+@@ -441,4 +459,5 @@
+ 
+ 	/* Return the sign-extended 14-bit sample. */
+ 	return sample;
+-}
++	}
++}
+--- a/source/psg.c
++++ b/source/psg.c
+@@ -162,25 +162,34 @@
+ 
+ 			sample_buffer_pointer = sample_buffer;
+ 
+-			for (j = 0; j < total_frames; ++j)
+-			{
+-				/* This countdown is responsible for the channel's frequency. */
+-				if (tone->countdown != 0)
+-					--tone->countdown;
+-
+-				/* Curiously, the phase never changes if the frequency is at its maximum.
+-				   This can be exploited to play PCM samples. After Burner II relies on this. */
+-				if (tone->countdown_master != 0 && tone->countdown == 0)
+-				{
+-					/* Reset the countdown. */
++			for (j = 0; j < total_frames; )
++			{
++				/* Samples before the next change of phase, and then the one that has it. */
++				size_t run = total_frames - j;
++				const cc_s16f sample = psg_volumes[tone->attenuation][tone->output_bit];
++
++				if (tone->countdown_master == 0)
++					tone->countdown -= CC_MIN(run, tone->countdown);
++				else if (tone->countdown > run)
++					tone->countdown -= run;
++				else
++					run = tone->countdown == 0 ? 0 : tone->countdown - 1u;
++
++				j += run;
++
++				if (sample == 0)
++					sample_buffer_pointer += run;
++				else
++					for (; run != 0; --run)
++						*sample_buffer_pointer++ += sample;
++
++				if (j != total_frames)
++				{
+ 					tone->countdown = tone->countdown_master;
+-
+-					/* Switch from positive phase to negative phase and vice versa. */
+ 					tone->output_bit = !tone->output_bit;
+-				}
+-
+-				/* Output a sample. */
+-				*sample_buffer_pointer++ += psg_volumes[tone->attenuation][tone->output_bit];
++					*sample_buffer_pointer++ += psg_volumes[tone->attenuation][tone->output_bit];
++					++j;
++				}
+ 			}
+ 		}
+ 	}
+@@ -190,13 +199,25 @@
+ 		/* Do the noise channel. */
+ 		sample_buffer_pointer = sample_buffer;
+ 
+-		for (j = 0; j < total_frames; ++j)
+-		{
+-			/* This countdown is responsible for the channel's frequency. */
+-			if (psg->state.noise.countdown != 0)
+-				--psg->state.noise.countdown;
+-
+-			if (psg->state.noise.countdown == 0)
++		for (j = 0; j < total_frames; )
++		{
++			size_t run = total_frames - j;
++			const cc_s16f sample = psg_volumes[psg->state.noise.attenuation][psg->state.noise.real_output_bit];
++
++			if (psg->state.noise.countdown > run)
++				psg->state.noise.countdown -= run;
++			else
++				run = psg->state.noise.countdown == 0 ? 0 : psg->state.noise.countdown - 1u;
++
++			j += run;
++
++			if (sample == 0)
++				sample_buffer_pointer += run;
++			else
++				for (; run != 0; --run)
++					*sample_buffer_pointer++ += sample;
++
++			if (j != total_frames)
+ 			{
+ 				/* Reset the countdown. */
+ 				if (psg->state.noise.frequency_mode == 3)
+@@ -225,10 +246,10 @@
+ 					if (psg->state.noise.type == PSG_NOISE_TYPE_WHITE)
+ 						psg->state.noise.shift_register ^= (psg->state.noise.shift_register & 0x2000) >> 13;
+ 				}
+-			}
+-
+-			/* Output a sample. */
+-			*sample_buffer_pointer++ += psg_volumes[psg->state.noise.attenuation][psg->state.noise.real_output_bit];
+-		}
+-	}
+-}
++
++				*sample_buffer_pointer++ += psg_volumes[psg->state.noise.attenuation][psg->state.noise.real_output_bit];
++				++j;
++			}
++		}
++	}
++}
+--- a/source/vdp.c
++++ b/source/vdp.c
+@@ -451,6 +451,9 @@
+ 	const cc_u8f tile_height_mask = (1 << tile_height_shift) - 1;
+ 	const cc_u8f pixel_y_in_tile_unflipped = pixel_y_in_plane & tile_height_mask;
+ 
++	/* The debug register's table draws empty tiles too. */
++	const cc_bool plain = !state->extended_vram_enabled && blit_lookup_list == &blit_lookup.normal;
++
+ 	cc_u8l *metapixels_pointer = *metapixels_pointer_pointer;
+ 	cc_u8f i;
+ 
+@@ -474,6 +477,41 @@
+ 		const BlitLookupLower* const blit_lookup = &blit_lookup_list->lower[(word >> 9) & 0x70];
+ 
+ 		cc_u8f j;
++
++		if (plain)
++		{
++			unsigned int row;
++
++			memcpy(&row, &state->vram[tile_row_vram_address & 0xFFFF], 4);
++
++			if (row == 0)
++			{
++				/* All that is left of an empty tile is its priority, which cancels shadow. */
++				if ((word & 0x8000) != 0)
++				{
++					unsigned long long pixels;
++					memcpy(&pixels, metapixels_pointer, 8);
++					pixels |= 0x8080808080808080ull;
++					memcpy(metapixels_pointer, &pixels, 8);
++				}
++
++				metapixels_pointer += 8;
++				continue;
++			}
++
++			if (x_flip)
++				row = row << 24 | (row & 0xFF00) << 8 | (row >> 8 & 0xFF00) | row >> 24;
++
++			for (j = 0; j < TILE_WIDTH / 2; ++j, row >>= 8)
++			{
++				*metapixels_pointer = blit_lookup[(row >> nybble_shift_1) & 0xF].pixels[*metapixels_pointer];
++				++metapixels_pointer;
++				*metapixels_pointer = blit_lookup[(row >> nybble_shift_2) & 0xF].pixels[*metapixels_pointer];
++				++metapixels_pointer;
++			}
++
++			continue;
++		}
+ 
+ 		for (j = 0; j < TILE_WIDTH / 2; ++j)
+ 		{
+@@ -798,7 +836,19 @@
+ 			if (state->shadow_highlight_enabled)
+ 				RenderSpritePlane(plane_metapixels, sprite_metapixels, &blit_lookup.shadow_highlight, 0xFF, left_boundary_pixels, right_boundary_pixels);
+ 			else
+-				RenderSpritePlane(plane_metapixels, sprite_metapixels, &blit_lookup.normal, 0x3F, left_boundary_pixels, right_boundary_pixels);
++			{
++				if (state->sprite_row_cache.rows[scanline].total == 0)
++				{
++					cc_u16f i;
++
++					for (i = left_boundary_pixels; i < right_boundary_pixels; ++i)
++						plane_metapixels[i] &= 0x3F;
++				}
++				else
++				{
++					RenderSpritePlane(plane_metapixels, sprite_metapixels, &blit_lookup.normal, 0x3F, left_boundary_pixels, right_boundary_pixels);
++				}
++			}
+ 		}
+ 
+ 		switch (state->debug.forced_layer)

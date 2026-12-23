@@ -1,0 +1,48 @@
+--- a/source/bus-main-m68k.c
++++ b/source/bus-main-m68k.c
+@@ -304,6 +304,11 @@
+ 	const cc_u32f bank_size = 512 * 1024; /* 512KiB */
+ 	const cc_u32f bank_index = masked_address / bank_size;
+ 	const cc_u32f bank_offset = masked_address % bank_size;
++
++	/* Address line 20 picks one of two 256KiB chips. Lines 18 and 19 are not connected. */
++	if (clownmdemu->cartridge_split && masked_address < 0x200000)
++		return (masked_address & 0x100000) / 4 | (masked_address & 0x3FFFF);
++
+ 	return clownmdemu->state.cartridge_bankswitch[bank_index] * bank_size + bank_offset;
+ }
+ 
+--- a/source/clownmdemu.c
++++ b/source/clownmdemu.c
+@@ -164,6 +164,7 @@
+ 	clownmdemu->callbacks = callbacks;
+ 	clownmdemu->cartridge_buffer = NULL;
+ 	clownmdemu->cartridge_buffer_length = 0;
++	clownmdemu->cartridge_split = cc_false;
+ 
+ 	clownmdemu->configuration = configuration->general;
+ 	clownmdemu->controller_manager.configuration = configuration->controller_manager;
+@@ -496,6 +497,13 @@
+ {
+ 	clownmdemu->cartridge_buffer = buffer;
+ 	clownmdemu->cartridge_buffer_length = buffer_length;
++
++	/* A dump holds the two chips back to back. The header (seen in QuackShot, revision 01) says so:
++	   the ROM ends at 0x13FFFF, and the notes field lists 0x040000 to 0x0FFFFF as a gap. */
++	clownmdemu->cartridge_split = buffer_length == 0x80000 / 2
++		&& ReadCartridgeLongWord(clownmdemu, 0x1A4) == 0x13FFFF
++		&& ReadCartridgeLongWord(clownmdemu, 0x1E0) == 0x040000
++		&& ReadCartridgeLongWord(clownmdemu, 0x1E4) == 0x0FFFFF;
+ }
+ 
+ void ClownMDEmu_SoftReset(ClownMDEmu* const clownmdemu, const cc_bool cartridge_inserted, const cc_bool cd_inserted)
+--- a/source/clownmdemu.h
++++ b/source/clownmdemu.h
+@@ -288,6 +288,7 @@
+ 
+ 	const cc_u16l *cartridge_buffer;
+ 	cc_u32l cartridge_buffer_length;
++	cc_bool cartridge_split; /* Two 256KiB chips, at 0x000000 and 0x100000. */
+ 
+ 	ControllerManager controller_manager;
+ 	Clown68000_State m68k;

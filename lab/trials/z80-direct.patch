@@ -1,0 +1,38 @@
+Not enabled, not finished: a trial that sizes one M5 candidate. Build it with
+python3 build.py --lab --trial lab/trials/z80-direct.patch
+
+The Z80 reads its own RAM itself. Everything else still takes the callback.
+
+--- a/libraries/clownz80/source/interpreter.c
++++ b/libraries/clownz80/source/interpreter.c
+@@ -88,6 +88,9 @@
+ 	/* Memory accesses take 3 cycles. */
+ 	state->cycles += 3;
+ 
++	if (address < 0x4000 && callbacks->ram != NULL)
++		return callbacks->ram[address & 0x1FFF];
++
+ 	return callbacks->read((void*)callbacks->user_data, address);
+ }
+ 
+--- a/libraries/clownz80/source/interpreter.h
++++ b/libraries/clownz80/source/interpreter.h
+@@ -26,6 +26,8 @@
+ 	void (*write)(void *user_data, cc_u16f address, cc_u16f value);
+ 	CC_ATTRIBUTE_PRINTF(2, 3) void (*log)(void *user_data, const char* const format, ...);
+ 	const void *user_data;
++	/* Optional: 8 KiB that are read and mirrored below 0x4000. */
++	const cc_u8l *ram;
+ } ClownZ80_ReadAndWriteCallbacks;
+ 
+ void ClownZ80_Constant_Initialise(void);
+--- a/source/bus-z80.c
++++ b/source/bus-z80.c
+@@ -35,6 +35,7 @@
+ 	z80_read_write_callbacks.write = Z80WriteCallback;
+ 	z80_read_write_callbacks.log = Z80LogCallback;
+ 	z80_read_write_callbacks.user_data = other_state;
++	z80_read_write_callbacks.ram = clownmdemu->state.z80.ram;
+ 
+ 	SyncCPUCommon(clownmdemu, &other_state->sync.z80, target_cycle.cycle, z80_not_running, SyncZ80Callback, &z80_read_write_callbacks);
+ }

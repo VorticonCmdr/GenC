@@ -1,0 +1,41 @@
+diff -ru a/libraries/clown68000/source/interpreter/clown68000.c b/libraries/clown68000/source/interpreter/clown68000.c
+--- a/libraries/clown68000/source/interpreter/clown68000.c
++++ b/libraries/clown68000/source/interpreter/clown68000.c
+@@ -2412,6 +2412,13 @@
+ 	state->pending_interrupt = level;
+ }
+ 
++/* Kept out of 'Clown68000_DoCycles': a compiler has to assume that 'longjmp' can return into the
++   function that calls 'setjmp' from any call, which makes for very slow code in a loop this large. */
++#ifdef __GNUC__
++__attribute__((noinline))
++#endif
++static void RunInstructions(Stuff *stuff_pointer, Clown68000_State *state, const Clown68000_ReadWriteCallbacks *callbacks, cc_u32f cycles_to_do);
++
+ cc_u32f Clown68000_DoCycles(Clown68000_State *state, const Clown68000_ReadWriteCallbacks *callbacks, const cc_u32f cycles_to_do)
+ {
+ 	Stuff stuff;
+@@ -2448,6 +2455,16 @@
+ 			break;
+ 	}
+ 
++	RunInstructions(&stuff, state, callbacks, cycles_to_do);
++
++	return stuff.cycles_done;
++}
++
++static void RunInstructions(Stuff* const stuff_pointer, Clown68000_State* const state, const Clown68000_ReadWriteCallbacks* const callbacks, const cc_u32f cycles_to_do)
++{
++/* 'microcode.c' refers to this by name. */
++#define stuff (*stuff_pointer)
++
+ 	while ((stuff.cycles_done += stuff.cycles_left_in_instruction) < cycles_to_do && !stuff.terminate_early)
+ 	{
+ 		/* Latch pending interrupt, to approximate the latency that Sesame Street: Counting Cafe depends on. */
+@@ -2499,5 +2516,5 @@
+ 		}
+ 	}
+ 
+-	return stuff.cycles_done;
++#undef stuff
+ }

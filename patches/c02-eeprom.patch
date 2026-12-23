@@ -1,0 +1,381 @@
+--- a/source/bus-main-m68k.c
++++ b/source/bus-main-m68k.c
+@@ -440,7 +440,11 @@
+ 			/* Cartridge, Mega CD. */
+ 			if (((address & 0x400000) != 0) != clownmdemu->state.cartridge_inserted)
+ 			{
+-				if ((address & 0x200000) != 0 && clownmdemu->state.external_ram.mapped_in)
++				if ((address & 0x200000) != 0 && EEPROM_IsRead(&clownmdemu->eeprom, address))
++				{
++					value = EEPROM_Read(&clownmdemu->state.eeprom, &clownmdemu->eeprom);
++				}
++				else if ((address & 0x200000) != 0 && clownmdemu->state.external_ram.mapped_in)
+ 				{
+ 					/* External RAM */
+ 					const cc_u32f index = address & 0x1FFFFF;
+@@ -914,7 +918,11 @@
+ 			/* Cartridge, Mega CD. */
+ 			if (((address & 0x400000) != 0) != clownmdemu->state.cartridge_inserted)
+ 			{
+-				if ((address & 0x200000) != 0 && clownmdemu->state.external_ram.mapped_in)
++				if ((address & 0x200000) != 0 && EEPROM_IsWrite(&clownmdemu->eeprom, address))
++				{
++					EEPROM_Write(&clownmdemu->state.eeprom, &clownmdemu->eeprom, clownmdemu->state.external_ram.buffer, do_low_byte, low_byte);
++				}
++				else if ((address & 0x200000) != 0 && clownmdemu->state.external_ram.mapped_in)
+ 				{
+ 					/* External RAM */
+ 					const cc_u32f index = address & 0x1FFFFF;
+@@ -1303,7 +1311,7 @@
+ 						/* https://forums.sonicretro.org/index.php?posts/622087/ */
+ 						/* https://web.archive.org/web/20130731104452/http://emudocs.org/Genesis/ssf2.txt */
+ 						/* https://forums.sonicretro.org/index.php?posts/1096788/ */
+-						if (do_low_byte && clownmdemu->state.external_ram.size != 0)
++						if (do_low_byte && clownmdemu->state.external_ram.size != 0 && clownmdemu->eeprom.size == 0)
+ 							clownmdemu->state.external_ram.mapped_in = (low_byte & 1) != 0;
+ 					}
+ 					else if (address >= 0xA130F2 && address < 0xA13100)
+--- a/source/clownmdemu.c
++++ b/source/clownmdemu.c
+@@ -101,6 +101,8 @@
+ 	clownmdemu->state.external_ram.device_type = 0;
+ 	clownmdemu->state.external_ram.mapped_in = cc_false;
+ 
++	EEPROM_State_Initialise(&clownmdemu->state.eeprom);
++
+ 	for (i = 0; i < CC_COUNT_OF(clownmdemu->state.cartridge_bankswitch); ++i)
+ 		clownmdemu->state.cartridge_bankswitch[i] = i;
+ 
+@@ -173,6 +175,7 @@
+ 	clownmdemu->psg.configuration = configuration->psg;
+ 	clownmdemu->mega_cd.pcm.configuration = configuration->pcm;
+ 	clownmdemu->mega_cd.cdda.configuration = configuration->cdda;
++	clownmdemu->eeprom.size = 0;
+ 
+ 	ClownMDEmu_State_Initialise(clownmdemu);
+ }
+@@ -438,6 +441,17 @@
+ 
+ 	cc_u32f cartridge_base = 0;
+ 
++	if (clownmdemu->eeprom.size != 0)
++	{
++		/* Only the bytes are kept there. The 68000 cannot see them, whatever it writes to 0xA130F1. */
++		state->external_ram.size = clownmdemu->eeprom.size;
++		state->external_ram.non_volatile = cc_true;
++		state->external_ram.data_size = 1;
++		state->external_ram.device_type = 2;
++		state->external_ram.mapped_in = cc_false;
++		return;
++	}
++
+ 	/* If external RAM metadata cannot be found in the ROM header, search for it in the locked-on cartridge instead. */
+ 	/* This is needed for Sonic 3 & Knuckles to save data. */
+ 	if (ReadCartridgeWord(clownmdemu, 0x1B0) != ((cc_u16f)'R' << 8 | (cc_u16f)'A' << 0))
+@@ -579,6 +593,11 @@
+ 	ClownMDEmu_SoftReset(clownmdemu, cartridge_inserted, cd_inserted);
+ }
+ 
++void ClownMDEmu_SetCartridgeEEPROM(ClownMDEmu* const clownmdemu, const EEPROM_Configuration* const configuration)
++{
++	clownmdemu->eeprom = *configuration;
++}
++
+ void ClownMDEmu_SetLogCallback(const ClownMDEmu_LogCallback log_callback, const void* const user_data)
+ {
+ 	SetLogCallback(log_callback, user_data);
+--- a/source/clownmdemu.h
++++ b/source/clownmdemu.h
+@@ -11,6 +11,7 @@
+ #include "cdc.h"
+ #include "cdda.h"
+ #include "controller-manager.h"
++#include "eeprom.h"
+ #include "fm.h"
+ #include "io-port.h"
+ #include "low-pass-filter.h"
+@@ -179,6 +180,8 @@
+ 		cc_bool mapped_in;
+ 	} external_ram;
+ 
++	EEPROM_State eeprom; /* What it stores is in external_ram.buffer. */
++
+ 	cc_u8l cartridge_bankswitch[8];
+ 	cc_bool cartridge_inserted;
+ 
+@@ -306,6 +309,7 @@
+ 		ClownMDEmu_MCDCDDState cdd;
+ 	} mega_cd;
+ 
++	EEPROM_Configuration eeprom;
+ 	ClownMDEmu_Configuration configuration;
+ 	ClownMDEmu_State state;
+ } ClownMDEmu;
+@@ -316,6 +320,8 @@
+ void ClownMDEmu_Initialise(ClownMDEmu *clownmdemu, const ClownMDEmu_InitialConfiguration *configuration, const ClownMDEmu_Callbacks *callbacks);
+ void ClownMDEmu_Iterate(ClownMDEmu *clownmdemu);
+ void ClownMDEmu_SetCartridge(ClownMDEmu *clownmdemu, const cc_u16l *buffer, cc_u32f buffer_length);
++/* Call this between inserting a cartridge and resetting. No header says how an EEPROM is wired. */
++void ClownMDEmu_SetCartridgeEEPROM(ClownMDEmu *clownmdemu, const EEPROM_Configuration *configuration);
+ void ClownMDEmu_SoftReset(ClownMDEmu *clownmdemu, cc_bool cartridge_inserted, cc_bool cd_inserted);
+ void ClownMDEmu_HardReset(ClownMDEmu *clownmdemu, cc_bool cartridge_inserted, cc_bool cd_inserted);
+ void ClownMDEmu_SetLogCallback(const ClownMDEmu_LogCallback log_callback, const void *user_data);
+--- /dev/null
++++ b/source/eeprom.c
+@@ -0,0 +1,186 @@
++#include "eeprom.h"
++
++/* Follows the data sheets of the Xicor X24C01 and the 24C02 to 24C16.
++   - SDA changes while SCL is low. A change while SCL is high is a condition: falling starts, rising stops.
++   - The receiver takes a bit when SCL rises. The sender puts out the next one when SCL falls.
++   - Eight bits, highest first, then the receiver pulls SDA low for one clock to acknowledge them.
++   Writing takes a real chip up to 10ms, in which it acknowledges nothing. Here it takes no time, so
++   a program that polls for the end finds it at once, and one that waits a fixed time waits for nothing. */
++
++void EEPROM_State_Initialise(EEPROM_State* const state)
++{
++	cc_u8f i;
++
++	/* Nobody drives the bus: pull-up resistors keep both wires high. */
++	state->scl = state->sda = state->output = cc_true;
++	state->phase = EEPROM_PHASE_STANDBY;
++	state->clocks = 0;
++	state->shift = 0;
++	state->address = 0;
++	state->page_filled = 0;
++
++	for (i = 0; i < EEPROM_LARGEST_PAGE; ++i)
++		state->page[i] = 0;
++}
++
++static void StartCondition(EEPROM_State* const state, const EEPROM_Configuration* const configuration)
++{
++	/* A start in the middle of a write abandons the page. */
++	state->phase = configuration->device_addressed ? EEPROM_PHASE_DEVICE : EEPROM_PHASE_ADDRESS;
++	state->clocks = 0;
++	state->output = cc_true;
++	state->page_filled = 0;
++}
++
++static void StopCondition(EEPROM_State* const state, const EEPROM_Configuration* const configuration, cc_u8l* const memory)
++{
++	const cc_u16f page_start = state->address & ~(cc_u16f)(configuration->page_size - 1);
++	cc_u8f i;
++
++	for (i = 0; i < configuration->page_size; ++i)
++		if ((state->page_filled >> i & 1) != 0)
++			memory[page_start + i] = state->page[i];
++
++	state->phase = EEPROM_PHASE_STANDBY;
++	state->clocks = 0;
++	state->output = cc_true;
++	state->page_filled = 0;
++}
++
++/* Returns whether the chip acknowledges the byte. */
++static cc_bool ReceiveByte(EEPROM_State* const state, const EEPROM_Configuration* const configuration)
++{
++	const cc_u8f byte = state->shift;
++
++	switch (state->phase)
++	{
++		case EEPROM_PHASE_DEVICE:
++			if (byte >> 4 != 0xA)
++			{
++				state->phase = EEPROM_PHASE_STANDBY;
++				return cc_false;
++			}
++
++			/* Chips above 256 bytes take the high address bits from here. Smaller ones compare these bits
++			   with pins. A board with one chip has no use for that, so they are ignored. */
++			state->address = ((byte >> 1 & 7) << 8 | (state->address & 0xFF)) & (configuration->size - 1);
++			state->phase = (byte & 1) != 0 ? EEPROM_PHASE_READ : EEPROM_PHASE_ADDRESS;
++			return cc_true;
++
++		case EEPROM_PHASE_ADDRESS:
++			if (configuration->device_addressed)
++			{
++				state->address = ((state->address & 0x700) | byte) & (configuration->size - 1);
++				state->phase = EEPROM_PHASE_WRITE;
++			}
++			else
++			{
++				state->address = byte >> 1;
++				state->phase = (byte & 1) != 0 ? EEPROM_PHASE_READ : EEPROM_PHASE_WRITE;
++			}
++			return cc_true;
++
++		case EEPROM_PHASE_WRITE:
++		{
++			/* The address wraps around inside the page. */
++			const cc_u8f index = state->address & (configuration->page_size - 1);
++
++			state->page[index] = byte;
++			state->page_filled |= 1 << index;
++			state->address = (state->address - index) | ((index + 1) & (configuration->page_size - 1));
++			return cc_true;
++		}
++
++		default:
++			return cc_false;
++	}
++}
++
++static void ClockRises(EEPROM_State* const state)
++{
++	if (state->phase == EEPROM_PHASE_STANDBY)
++		return;
++
++	if (state->clocks < 8)
++	{
++		if (state->phase != EEPROM_PHASE_READ)
++			state->shift = (state->shift << 1 | (state->sda ? 1 : 0)) & 0xFF;
++	}
++	else if (state->phase == EEPROM_PHASE_READ && state->output && state->sda)
++	{
++		/* The console did not acknowledge: it has read enough. */
++		state->phase = EEPROM_PHASE_STANDBY;
++	}
++
++	++state->clocks;
++}
++
++static void ClockFalls(EEPROM_State* const state, const EEPROM_Configuration* const configuration, const cc_u8l* const memory)
++{
++	if (state->clocks == 8)
++	{
++		if (state->phase == EEPROM_PHASE_READ)
++		{
++			state->address = (state->address + 1) & (configuration->size - 1);
++			state->output = cc_true;
++		}
++		else
++		{
++			state->output = !ReceiveByte(state, configuration);
++		}
++
++		return;
++	}
++
++	if (state->clocks >= 9)
++	{
++		state->clocks = 0;
++		state->output = cc_true;
++	}
++
++	if (state->phase == EEPROM_PHASE_READ)
++	{
++		if (state->clocks == 0)
++			state->shift = memory[state->address];
++
++		state->output = (state->shift >> (7 - state->clocks) & 1) != 0;
++	}
++}
++
++void EEPROM_Write(EEPROM_State* const state, const EEPROM_Configuration* const configuration, cc_u8l* const memory, const cc_bool do_low_byte, const cc_u8f value)
++{
++	const cc_bool old_scl = state->scl;
++	const cc_bool old_sda = state->sda;
++
++	if (!do_low_byte && !configuration->either_strobe)
++		return;
++
++	state->scl = (value >> configuration->scl_bit & 1) != 0;
++	state->sda = (value >> configuration->sda_write_bit & 1) != 0;
++
++	if (old_scl && state->scl)
++	{
++		if (old_sda && !state->sda)
++			StartCondition(state, configuration);
++		else if (!old_sda && state->sda)
++			StopCondition(state, configuration, memory);
++	}
++	else if (state->scl)
++	{
++		ClockRises(state);
++	}
++	else if (old_scl)
++	{
++		ClockFalls(state, configuration, memory);
++	}
++}
++
++cc_u16f EEPROM_Read(const EEPROM_State* const state, const EEPROM_Configuration* const configuration)
++{
++	/* While the chip sends, the console should let go of SDA. Boards may do that for it
++	   whenever it reads, so what it last wrote is not held against it. */
++	const cc_bool sda = state->output && (state->sda || state->phase == EEPROM_PHASE_READ);
++
++	/* Nothing drives the other lines. */
++	return 0xFFFF & ~((cc_u16f)(sda ? 0 : 1) << configuration->sda_read_bit);
++}
+--- /dev/null
++++ b/source/eeprom.h
+@@ -0,0 +1,57 @@
++#ifndef EEPROM_H
++#define EEPROM_H
++
++#include "../libraries/clowncommon/clowncommon.h"
++
++/* A serial EEPROM on a cartridge: one chip of the 24C family on a two-wire (I2C) bus, whose clock (SCL)
++   and data (SDA) wires are bits that the 68000 writes and reads somewhere above 0x200000. */
++
++/* Lets a frontend tell whether this core has EEPROMs. */
++#define CLOWNMDEMU_EEPROM
++
++#define EEPROM_LARGEST_PAGE 16
++
++typedef struct EEPROM_Configuration
++{
++	/* The chip. */
++	cc_u16l size;             /* In bytes: 0 (no chip), or a power of two from 128 to 2048. */
++	cc_u8l page_size;         /* How many bytes one write cycle can store. */
++	cc_bool device_addressed; /* The X24C01 has no device address byte. All later chips do. */
++
++	/* The board. An access is for the chip if the bits of the address in the mask equal the match. */
++	cc_u32l write_mask, write_match;
++	cc_u32l read_mask, read_match;
++	cc_bool either_strobe;    /* The board ignores which half of the word is written. If not set, only odd bytes count. */
++	cc_u8l scl_bit;           /* Bit numbers in the low byte of the data bus. */
++	cc_u8l sda_write_bit;
++	cc_u8l sda_read_bit;
++} EEPROM_Configuration;
++
++typedef enum EEPROM_Phase
++{
++	EEPROM_PHASE_STANDBY, /* Waits for a start condition. */
++	EEPROM_PHASE_DEVICE,  /* Receives 1010, three block bits and R/W. */
++	EEPROM_PHASE_ADDRESS, /* Receives the byte's address. On an X24C01 that is seven bits and R/W. */
++	EEPROM_PHASE_WRITE,   /* Receives data. */
++	EEPROM_PHASE_READ     /* Sends data. */
++} EEPROM_Phase;
++
++typedef struct EEPROM_State
++{
++	cc_bool scl, sda;    /* The wires as the console drives them. */
++	cc_bool output;      /* What the chip does to SDA: pulls it low, or (set) lets go of it. */
++	cc_u8l phase;
++	cc_u8l clocks;       /* Clock pulses in this byte. The ninth is the acknowledgement. */
++	cc_u8l shift;
++	cc_u16l address;
++	cc_u8l page[EEPROM_LARGEST_PAGE];
++	cc_u16l page_filled; /* One bit for each byte of the page that waits for the stop condition. */
++} EEPROM_State;
++
++void EEPROM_State_Initialise(EEPROM_State *state);
++#define EEPROM_IsWrite(CONFIGURATION, ADDRESS) ((CONFIGURATION)->size != 0 && ((ADDRESS) & (CONFIGURATION)->write_mask) == (CONFIGURATION)->write_match)
++#define EEPROM_IsRead(CONFIGURATION, ADDRESS) ((CONFIGURATION)->size != 0 && ((ADDRESS) & (CONFIGURATION)->read_mask) == (CONFIGURATION)->read_match)
++void EEPROM_Write(EEPROM_State *state, const EEPROM_Configuration *configuration, cc_u8l *memory, cc_bool do_low_byte, cc_u8f value);
++cc_u16f EEPROM_Read(const EEPROM_State *state, const EEPROM_Configuration *configuration);
++
++#endif /* EEPROM_H */
+--- a/unity.c
++++ b/unity.c
+@@ -10,6 +10,7 @@
+ #include "source/controller-manager.c"
+ #include "source/controller-multitap-ea.c"
+ #include "source/controller-multitap-sega.c"
++#include "source/eeprom.c"
+ #include "source/fm.c"
+ #include "source/fm-channel.c"
+ #include "source/fm-lfo.c"

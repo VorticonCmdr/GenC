@@ -1,0 +1,902 @@
+{
+ "date": "2026-12-23T04:44:58.476Z",
+ "cpu": "Apple M1 Max",
+ "cores": 10,
+ "memory": "64 GiB",
+ "system": "darwin 27.2.0",
+ "node": "v25.6.1",
+ "chrome": "159.0.8154.113",
+ "trials": 5,
+ "warmup": 2000,
+ "span": 100,
+ "compared": "with the first build",
+ "load": [7.8516, 7.7461, 7.2856, 6.6875, 6.7124, 7.0557, 6.3579, 6.3291, 6.3027, 6.0093, 6.0083, 5.3115, 5.9805, 6.3823, 6.4707, 6.1123, 5.7026, 5.8062, 5.8062, 5.4209, 5.4209, 6.8833, 6.8125, 6.7471, 6.3667, 5.9365, 6.686, 6.7109, 6.5737, 6.9277, 6.853, 7.0337, 6.7383, 7.0088, 6.8696, 7.2158, 6.9976, 7.8506, 9.0708, 8.9038, 8.4429, 8.1201, 7.8945, 7.4209, 7.1704, 7.0122, 6.7568, 5.8994, 5.7402, 5.5503, 5.4663],
+ "builds": [
+  {
+   "name": "project",
+   "bytes": 305269,
+   "sha256": "d89a8fe49e9e20f475cc677b3313587ff29da8ad11780f4f592a323cba89402a"
+  },
+  {
+   "name": "site",
+   "bytes": 310584,
+   "sha256": "65359782ae81bc6f935dcc16991677c34fc174a69096bf6a34b173efacecc094"
+  }
+ ],
+ "cases": [
+  {
+   "name": "stage",
+   "frames": 600,
+   "recorded": false,
+   "totals": [
+    {
+     "project off": 365.8,
+     "project on": 419.2,
+     "site off": 315.7,
+     "site on": 346.3
+    },
+    {
+     "project off": 367.3,
+     "project on": 417.6,
+     "site off": 314.1,
+     "site on": 347
+    },
+    {
+     "project off": 362.6,
+     "project on": 419.5,
+     "site off": 311.5,
+     "site on": 351.8
+    },
+    {
+     "project off": 365.2,
+     "project on": 421.6,
+     "site off": 314.1,
+     "site on": 349.1
+    },
+    {
+     "project off": 367.7,
+     "project on": 417,
+     "site off": 317.1,
+     "site on": 345.5
+    }
+   ],
+   "summary": [
+    {
+     "name": "project",
+     "wide": "off",
+     "ms": 0.6097,
+     "min": 0.6043,
+     "max": 0.6128,
+     "ratio": 1,
+     "ratioMin": 1,
+     "ratioMax": 1
+    },
+    {
+     "name": "site",
+     "wide": "off",
+     "ms": 0.5235,
+     "min": 0.5192,
+     "max": 0.5285,
+     "ratio": 1.1627,
+     "ratioMin": 1.1587,
+     "ratioMax": 1.1694
+    },
+    {
+     "name": "project",
+     "wide": "on",
+     "ms": 0.6987,
+     "min": 0.695,
+     "max": 0.7027,
+     "ratio": 1,
+     "ratioMin": 1,
+     "ratioMax": 1
+    },
+    {
+     "name": "site",
+     "wide": "on",
+     "ms": 0.5783,
+     "min": 0.5758,
+     "max": 0.5863,
+     "ratio": 1.2069,
+     "ratioMin": 1.1924,
+     "ratioMax": 1.2105
+    }
+   ]
+  },
+  {
+   "name": "stage-pal",
+   "frames": 300,
+   "recorded": false,
+   "totals": [
+    {
+     "project off": 188.4,
+     "project on": 218.1,
+     "site off": 170.2,
+     "site on": 187.8
+    },
+    {
+     "project off": 187.4,
+     "project on": 221.2,
+     "site off": 169.3,
+     "site on": 189.7
+    },
+    {
+     "project off": 189.4,
+     "project on": 218.2,
+     "site off": 168,
+     "site on": 189.5
+    },
+    {
+     "project off": 186.9,
+     "project on": 218,
+     "site off": 169.4,
+     "site on": 187.6
+    },
+    {
+     "project off": 189.2,
+     "project on": 216.7,
+     "site off": 169,
+     "site on": 186.7
+    }
+   ],
+   "summary": [
+    {
+     "name": "project",
+     "wide": "off",
+     "ms": 0.628,
+     "min": 0.623,
+     "max": 0.6313,
+     "ratio": 1,
+     "ratioMin": 1,
+     "ratioMax": 1
+    },
+    {
+     "name": "site",
+     "wide": "off",
+     "ms": 0.5643,
+     "min": 0.56,
+     "max": 0.5673,
+     "ratio": 1.1069,
+     "ratioMin": 1.1033,
+     "ratioMax": 1.1274
+    },
+    {
+     "name": "project",
+     "wide": "on",
+     "ms": 0.727,
+     "min": 0.7223,
+     "max": 0.7373,
+     "ratio": 1,
+     "ratioMin": 1,
+     "ratioMax": 1
+    },
+    {
+     "name": "site",
+     "wide": "on",
+     "ms": 0.626,
+     "min": 0.6223,
+     "max": 0.6323,
+     "ratio": 1.1613,
+     "ratioMin": 1.1515,
+     "ratioMax": 1.1661
+    }
+   ]
+  },
+  {
+   "name": "stage-interlace",
+   "frames": 300,
+   "recorded": false,
+   "totals": [
+    {
+     "project off": 247.8,
+     "project on": 297,
+     "site off": 185.8,
+     "site on": 212.1
+    },
+    {
+     "project off": 246.4,
+     "project on": 297.1,
+     "site off": 186.4,
+     "site on": 213.3
+    },
+    {
+     "project off": 248,
+     "project on": 297.4,
+     "site off": 184,
+     "site on": 212.2
+    },
+    {
+     "project off": 246.9,
+     "project on": 299.1,
+     "site off": 184.6,
+     "site on": 212.3
+    },
+    {
+     "project off": 246.8,
+     "project on": 297.5,
+     "site off": 185.4,
+     "site on": 212.9
+    }
+   ],
+   "summary": [
+    {
+     "name": "project",
+     "wide": "off",
+     "ms": 0.823,
+     "min": 0.8213,
+     "max": 0.8267,
+     "ratio": 1,
+     "ratioMin": 1,
+     "ratioMax": 1
+    },
+    {
+     "name": "site",
+     "wide": "off",
+     "ms": 0.618,
+     "min": 0.6133,
+     "max": 0.6213,
+     "ratio": 1.3337,
+     "ratioMin": 1.3219,
+     "ratioMax": 1.3478
+    },
+    {
+     "name": "project",
+     "wide": "on",
+     "ms": 0.9913,
+     "min": 0.99,
+     "max": 0.997,
+     "ratio": 1,
+     "ratioMin": 1,
+     "ratioMax": 1
+    },
+    {
+     "name": "site",
+     "wide": "on",
+     "ms": 0.7077,
+     "min": 0.707,
+     "max": 0.711,
+     "ratio": 1.4003,
+     "ratioMin": 1.3929,
+     "ratioMax": 1.4089
+    }
+   ]
+  },
+  {
+   "name": "faults",
+   "frames": 300,
+   "recorded": false,
+   "totals": [
+    {
+     "project off": 90.9,
+     "project on": 119,
+     "site off": 59.6,
+     "site on": 69.9
+    },
+    {
+     "project off": 90.4,
+     "project on": 117.7,
+     "site off": 60.6,
+     "site on": 71.1
+    },
+    {
+     "project off": 89.6,
+     "project on": 117.2,
+     "site off": 61.2,
+     "site on": 72.8
+    },
+    {
+     "project off": 88,
+     "project on": 117.9,
+     "site off": 60.6,
+     "site on": 72.6
+    },
+    {
+     "project off": 88.6,
+     "project on": 116.3,
+     "site off": 60.6,
+     "site on": 72.8
+    }
+   ],
+   "summary": [
+    {
+     "name": "project",
+     "wide": "off",
+     "ms": 0.2987,
+     "min": 0.2933,
+     "max": 0.303,
+     "ratio": 1,
+     "ratioMin": 1,
+     "ratioMax": 1
+    },
+    {
+     "name": "site",
+     "wide": "off",
+     "ms": 0.202,
+     "min": 0.1987,
+     "max": 0.204,
+     "ratio": 1.4641,
+     "ratioMin": 1.4521,
+     "ratioMax": 1.5252
+    },
+    {
+     "name": "project",
+     "wide": "on",
+     "ms": 0.3923,
+     "min": 0.3877,
+     "max": 0.3967,
+     "ratio": 1,
+     "ratioMin": 1,
+     "ratioMax": 1
+    },
+    {
+     "name": "site",
+     "wide": "on",
+     "ms": 0.242,
+     "min": 0.233,
+     "max": 0.2427,
+     "ratio": 1.624,
+     "ratioMin": 1.5975,
+     "ratioMax": 1.7024
+    }
+   ]
+  },
+  {
+   "name": "banks",
+   "frames": 300,
+   "recorded": false,
+   "totals": [
+    {
+     "project off": 159.5,
+     "project on": 186.3,
+     "site off": 126.5,
+     "site on": 136.6
+    },
+    {
+     "project off": 160.2,
+     "project on": 187.9,
+     "site off": 124.8,
+     "site on": 137.3
+    },
+    {
+     "project off": 163.3,
+     "project on": 188.1,
+     "site off": 123.3,
+     "site on": 135.8
+    },
+    {
+     "project off": 162.9,
+     "project on": 192.1,
+     "site off": 126.4,
+     "site on": 138
+    },
+    {
+     "project off": 161.5,
+     "project on": 190.1,
+     "site off": 123.9,
+     "site on": 135.5
+    }
+   ],
+   "summary": [
+    {
+     "name": "project",
+     "wide": "off",
+     "ms": 0.5383,
+     "min": 0.5317,
+     "max": 0.5443,
+     "ratio": 1,
+     "ratioMin": 1,
+     "ratioMax": 1
+    },
+    {
+     "name": "site",
+     "wide": "off",
+     "ms": 0.416,
+     "min": 0.411,
+     "max": 0.4217,
+     "ratio": 1.2888,
+     "ratioMin": 1.2609,
+     "ratioMax": 1.3244
+    },
+    {
+     "name": "project",
+     "wide": "on",
+     "ms": 0.627,
+     "min": 0.621,
+     "max": 0.6403,
+     "ratio": 1,
+     "ratioMin": 1,
+     "ratioMax": 1
+    },
+    {
+     "name": "site",
+     "wide": "on",
+     "ms": 0.4553,
+     "min": 0.4517,
+     "max": 0.46,
+     "ratio": 1.3851,
+     "ratioMin": 1.3638,
+     "ratioMax": 1.403
+    }
+   ]
+  },
+  {
+   "name": "mouse",
+   "frames": 300,
+   "recorded": false,
+   "totals": [
+    {
+     "project off": 163.7,
+     "project on": 190.1,
+     "site off": 125.9,
+     "site on": 135.2
+    },
+    {
+     "project off": 162.7,
+     "project on": 188.6,
+     "site off": 126.3,
+     "site on": 134.2
+    },
+    {
+     "project off": 162.4,
+     "project on": 189.3,
+     "site off": 124.5,
+     "site on": 135.8
+    },
+    {
+     "project off": 162.8,
+     "project on": 187.9,
+     "site off": 124.9,
+     "site on": 136.6
+    },
+    {
+     "project off": 161.7,
+     "project on": 190.2,
+     "site off": 123.8,
+     "site on": 136.6
+    }
+   ],
+   "summary": [
+    {
+     "name": "project",
+     "wide": "off",
+     "ms": 0.5423,
+     "min": 0.539,
+     "max": 0.5457,
+     "ratio": 1,
+     "ratioMin": 1,
+     "ratioMax": 1
+    },
+    {
+     "name": "site",
+     "wide": "off",
+     "ms": 0.4163,
+     "min": 0.4127,
+     "max": 0.421,
+     "ratio": 1.3034,
+     "ratioMin": 1.2882,
+     "ratioMax": 1.3061
+    },
+    {
+     "name": "project",
+     "wide": "on",
+     "ms": 0.631,
+     "min": 0.6263,
+     "max": 0.634,
+     "ratio": 1,
+     "ratioMin": 1,
+     "ratioMax": 1
+    },
+    {
+     "name": "site",
+     "wide": "on",
+     "ms": 0.4527,
+     "min": 0.4473,
+     "max": 0.4553,
+     "ratio": 1.394,
+     "ratioMin": 1.3755,
+     "ratioMax": 1.4061
+    }
+   ]
+  },
+  {
+   "name": "combat-cars",
+   "frames": 8770,
+   "recorded": true,
+   "totals": [
+    {
+     "project off": 6043.5,
+     "project on": 7055.2,
+     "site off": 4867.2,
+     "site on": 5406.6
+    },
+    {
+     "project off": 6043.6,
+     "project on": 7060.4,
+     "site off": 4863.7,
+     "site on": 5386.2
+    },
+    {
+     "project off": 6059.3,
+     "project on": 7061.1,
+     "site off": 4850.3,
+     "site on": 5385.1
+    },
+    {
+     "project off": 6047.7,
+     "project on": 7051.8,
+     "site off": 4872.4,
+     "site on": 5411.8
+    },
+    {
+     "project off": 6067.3,
+     "project on": 7079.6,
+     "site off": 4872.3,
+     "site on": 5397.6
+    }
+   ],
+   "summary": [
+    {
+     "name": "project",
+     "wide": "off",
+     "ms": 0.6896,
+     "min": 0.6891,
+     "max": 0.6918,
+     "ratio": 1,
+     "ratioMin": 1,
+     "ratioMax": 1
+    },
+    {
+     "name": "site",
+     "wide": "off",
+     "ms": 0.555,
+     "min": 0.5531,
+     "max": 0.5556,
+     "ratio": 1.2426,
+     "ratioMin": 1.2412,
+     "ratioMax": 1.2493
+    },
+    {
+     "name": "project",
+     "wide": "on",
+     "ms": 0.8051,
+     "min": 0.8041,
+     "max": 0.8073,
+     "ratio": 1,
+     "ratioMin": 1,
+     "ratioMax": 1
+    },
+    {
+     "name": "site",
+     "wide": "on",
+     "ms": 0.6155,
+     "min": 0.614,
+     "max": 0.6171,
+     "ratio": 1.3108,
+     "ratioMin": 1.303,
+     "ratioMax": 1.3116
+    }
+   ]
+  },
+  {
+   "name": "lemmings",
+   "frames": 5556,
+   "recorded": true,
+   "totals": [
+    {
+     "project off": 3067.6,
+     "project on": 3522.4,
+     "site off": 2616.9,
+     "site on": 2832.3
+    },
+    {
+     "project off": 3080.6,
+     "project on": 3520.1,
+     "site off": 2625.7,
+     "site on": 2842.8
+    },
+    {
+     "project off": 3069.6,
+     "project on": 3514.2,
+     "site off": 2610.4,
+     "site on": 2836.9
+    },
+    {
+     "project off": 3071,
+     "project on": 3520.2,
+     "site off": 2616.2,
+     "site on": 2836.6
+    },
+    {
+     "project off": 3068.4,
+     "project on": 3530.6,
+     "site off": 2610.1,
+     "site on": 2834.7
+    }
+   ],
+   "summary": [
+    {
+     "name": "project",
+     "wide": "off",
+     "ms": 0.5525,
+     "min": 0.5521,
+     "max": 0.5545,
+     "ratio": 1,
+     "ratioMin": 1,
+     "ratioMax": 1
+    },
+    {
+     "name": "site",
+     "wide": "off",
+     "ms": 0.4709,
+     "min": 0.4698,
+     "max": 0.4726,
+     "ratio": 1.1738,
+     "ratioMin": 1.1722,
+     "ratioMax": 1.1759
+    },
+    {
+     "name": "project",
+     "wide": "on",
+     "ms": 0.6336,
+     "min": 0.6325,
+     "max": 0.6355,
+     "ratio": 1,
+     "ratioMin": 1,
+     "ratioMax": 1
+    },
+    {
+     "name": "site",
+     "wide": "on",
+     "ms": 0.5105,
+     "min": 0.5098,
+     "max": 0.5117,
+     "ratio": 1.241,
+     "ratioMin": 1.2383,
+     "ratioMax": 1.2455
+    }
+   ]
+  },
+  {
+   "name": "outrun",
+   "frames": 5100,
+   "recorded": true,
+   "totals": [
+    {
+     "project off": 3367.5,
+     "project on": 3813.3,
+     "site off": 2887.5,
+     "site on": 3131.5
+    },
+    {
+     "project off": 3380.2,
+     "project on": 3808.9,
+     "site off": 2894.2,
+     "site on": 3129.7
+    },
+    {
+     "project off": 3385.1,
+     "project on": 3833.2,
+     "site off": 2894.2,
+     "site on": 3123
+    },
+    {
+     "project off": 3397.1,
+     "project on": 3823.5,
+     "site off": 2889.2,
+     "site on": 3129.9
+    },
+    {
+     "project off": 3382.1,
+     "project on": 3816.7,
+     "site off": 2891.5,
+     "site on": 3123.2
+    }
+   ],
+   "summary": [
+    {
+     "name": "project",
+     "wide": "off",
+     "ms": 0.6632,
+     "min": 0.6603,
+     "max": 0.6661,
+     "ratio": 1,
+     "ratioMin": 1,
+     "ratioMax": 1
+    },
+    {
+     "name": "site",
+     "wide": "off",
+     "ms": 0.567,
+     "min": 0.5662,
+     "max": 0.5675,
+     "ratio": 1.1696,
+     "ratioMin": 1.1662,
+     "ratioMax": 1.1758
+    },
+    {
+     "name": "project",
+     "wide": "on",
+     "ms": 0.7484,
+     "min": 0.7468,
+     "max": 0.7516,
+     "ratio": 1,
+     "ratioMin": 1,
+     "ratioMax": 1
+    },
+    {
+     "name": "site",
+     "wide": "on",
+     "ms": 0.6137,
+     "min": 0.6124,
+     "max": 0.614,
+     "ratio": 1.2216,
+     "ratioMin": 1.217,
+     "ratioMax": 1.2274
+    }
+   ]
+  },
+  {
+   "name": "quackshot",
+   "frames": 6540,
+   "recorded": true,
+   "totals": [
+    {
+     "project off": 3812.7,
+     "project on": 4339.5,
+     "site off": 3273.3,
+     "site on": 3570.5
+    },
+    {
+     "project off": 3851.4,
+     "project on": 4374.6,
+     "site off": 3303.6,
+     "site on": 3614.6
+    },
+    {
+     "project off": 3834.2,
+     "project on": 4370.7,
+     "site off": 3317.6,
+     "site on": 3606.8
+    },
+    {
+     "project off": 3843.4,
+     "project on": 4368.5,
+     "site off": 3328.7,
+     "site on": 3623
+    },
+    {
+     "project off": 3845.4,
+     "project on": 4363.3,
+     "site off": 3322.7,
+     "site on": 3623.9
+    }
+   ],
+   "summary": [
+    {
+     "name": "project",
+     "wide": "off",
+     "ms": 0.5877,
+     "min": 0.583,
+     "max": 0.5889,
+     "ratio": 1,
+     "ratioMin": 1,
+     "ratioMax": 1
+    },
+    {
+     "name": "site",
+     "wide": "off",
+     "ms": 0.5073,
+     "min": 0.5005,
+     "max": 0.509,
+     "ratio": 1.1573,
+     "ratioMin": 1.1546,
+     "ratioMax": 1.1658
+    },
+    {
+     "name": "project",
+     "wide": "on",
+     "ms": 0.668,
+     "min": 0.6635,
+     "max": 0.6689,
+     "ratio": 1,
+     "ratioMin": 1,
+     "ratioMax": 1
+    },
+    {
+     "name": "site",
+     "wide": "on",
+     "ms": 0.5527,
+     "min": 0.5459,
+     "max": 0.5541,
+     "ratio": 1.2103,
+     "ratioMin": 1.204,
+     "ratioMax": 1.2154
+    }
+   ]
+  }
+ ],
+ "recordings": [
+  {
+   "name": "project",
+   "wide": "off",
+   "ms": 0.6299,
+   "min": 0.6274,
+   "max": 0.6302,
+   "ratio": 1,
+   "ratioMin": 1,
+   "ratioMax": 1
+  },
+  {
+   "name": "site",
+   "wide": "off",
+   "ms": 0.5271,
+   "min": 0.5255,
+   "max": 0.5279,
+   "ratio": 1.1947,
+   "ratioMin": 1.1935,
+   "ratioMax": 1.1957
+  },
+  {
+   "name": "project",
+   "wide": "on",
+   "ms": 0.7226,
+   "min": 0.7213,
+   "max": 0.7236,
+   "ratio": 1,
+   "ratioMin": 1,
+   "ratioMax": 1
+  },
+  {
+   "name": "site",
+   "wide": "on",
+   "ms": 0.5767,
+   "min": 0.5754,
+   "max": 0.5777,
+   "ratio": 1.2536,
+   "ratioMin": 1.2508,
+   "ratioMax": 1.256
+  }
+ ],
+ "generated": [
+  {
+   "name": "project",
+   "wide": "off",
+   "ms": 0.5787,
+   "min": 0.5775,
+   "max": 0.5791,
+   "ratio": 1,
+   "ratioMin": 1,
+   "ratioMax": 1
+  },
+  {
+   "name": "site",
+   "wide": "off",
+   "ms": 0.4667,
+   "min": 0.4631,
+   "max": 0.4684,
+   "ratio": 1.2374,
+   "ratioMin": 1.2363,
+   "ratioMax": 1.2497
+  },
+  {
+   "name": "project",
+   "wide": "on",
+   "ms": 0.6808,
+   "min": 0.6799,
+   "max": 0.6841,
+   "ratio": 1,
+   "ratioMin": 1,
+   "ratioMax": 1
+  },
+  {
+   "name": "site",
+   "wide": "on",
+   "ms": 0.5203,
+   "min": 0.518,
+   "max": 0.5228,
+   "ratio": 1.3099,
+   "ratioMin": 1.3022,
+   "ratioMax": 1.3142
+  }
+ ]
+}

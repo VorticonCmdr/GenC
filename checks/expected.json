@@ -1,0 +1,112 @@
+{
+ "stage": {
+  "frames": 600,
+  "video": "2849f859 019b23ea cfe5e628 3ebb60b3 e487bb9d 2c659e9d d3a59f87 28a31697 8d54d8a2 95c37d0b",
+  "audio": "7eda1ae9 6715781a 28f5bf6f 1e00ebaf e81e736d b36198dd 95aeb50f c6e34cb8 8be38c58 1bb644cb",
+  "ram": "71f4c3c0 da7f8188 a17f66b1 cd4f8684 d9483a0a 8dd070e4 14c3e497 937d494e ee7b5e8f b4625519",
+  "vram": "ad049d97 f85ede96 b02558ed efb4b0ef a59c5603 c0de8205 1b355cce 864b5ebf c8e0dd2e f19bb875",
+  "colour": "7b48f8ee 11025887 292bfa20 9f391337 e3536781 36d27e4a e9c9f5c5 71979b43 82918649 e6dd8e95",
+  "z80 ram": "8fd365aa 0105b748 394e4dfa 02f9dc73 3db59676 237b6b1c fd17f447 25bed77c 5a615854 c757b2c3",
+  "cpu": "c4c45381 4122c278 0cf15b35 ed757659 eaa37b8d e1399d62 1b3cc54f 1370a236 d467a68e 67469d87"
+ },
+ "stage-pal": {
+  "frames": 300,
+  "video": "fe347613 5c1b8180 8ec23863 0e864706 4386b10b",
+  "audio": "cb25aefe b798e3d8 f7b312ef 2a63c3f8 6d09addf",
+  "ram": "5ffce2d2 72c4466c ea743c3a a8bbbd60 65bcad70",
+  "vram": "5430ada1 82e61eae 02236168 339e9188 e2ff83a5",
+  "colour": "40bd4048 f10d42d2 1eadc613 b858eeea ba7932ec",
+  "z80 ram": "01243dd2 9382e253 699480a3 538dd642 123f8df5",
+  "cpu": "78694060 7bed445b c637b98e 04e51a02 1a01d70d"
+ },
+ "stage-interlace": {
+  "frames": 300,
+  "video": "d5ae8021 3768091a 8541c2d5 881ec294 7a76afc0",
+  "audio": "a4114238 863dffe1 7b37f79e 3122e4f3 1436cff8",
+  "ram": "7fde33f6 1e1607cb a6beadb2 cccbfea8 d7862c64",
+  "vram": "4f96fc84 d4c9e6bb adf10245 19402983 3920b905",
+  "colour": "9b4d1e2e 334e42fe 8b0d411e b60c7f85 1f7eec4f",
+  "z80 ram": "04eb8f80 bb1862fd 7b7a58f2 2d592af0 422a4a9a",
+  "cpu": "137ac34f 85abbd93 2b1c2e46 e54d3bb1 e14819ba"
+ },
+ "faults": {
+  "frames": 300,
+  "video": "067d2a2e b3cbb48f 760a152a 5668e158 13066cc9",
+  "audio": "68aad51f 9917f0f2 f10c1ff0 cc22b0d0 0c20a8c5",
+  "ram": "8e94377f cdd649f0 35a52b2a 1e95e5c9 a70da458",
+  "vram": "d131ebf5 ee0ebd14 d94f0eba f4ebe41f 1b191d92",
+  "colour": "cb38ff2c 360411c3 a644b2eb 79fd278c e28f1051",
+  "z80 ram": "804b6c5b a2e89abb e1829709 7a142dd1 81151671",
+  "cpu": "9b348f46 4c7b8b4f d545c0cc 5fdf2ac1 1a24c040"
+ },
+ "banks": {
+  "frames": 300,
+  "video": "08ddcb61 c6676620 52cba263 7364af92 a825219e",
+  "audio": "4a8dfb66 98dbdfab 43d2621e bf7c18a7 f0ef0cea",
+  "ram": "3d0a583f c3b18b32 98ac3504 b324603b 69887c65",
+  "vram": "d131ebf5 ee0ebd14 d94f0eba f4ebe41f 1b191d92",
+  "colour": "8bcda6c7 05b38984 81b79e45 4d1f4744 c971eddc",
+  "z80 ram": "804b6c5b a2e89abb e1829709 7a142dd1 81151671",
+  "cpu": "f1774b9e e41fadea ec4f4f14 92fd6ec0 8c445c72"
+ },
+ "eeprom-sega": {
+  "frames": 300,
+  "video": "e3b4cf7a 4f51a6fa f44519df 546dc2b1 228294e3",
+  "audio": "4a8dfb66 98dbdfab 43d2621e bf7c18a7 f0ef0cea",
+  "ram": "d0aa8543 8aec01dd db0fe5b3 573228a0 8ea21522",
+  "vram": "d131ebf5 ee0ebd14 d94f0eba f4ebe41f 1b191d92",
+  "colour": "d6d767df 0296a05f 8af4c30a ca89a0a7 18b0e76e",
+  "z80 ram": "804b6c5b a2e89abb e1829709 7a142dd1 81151671",
+  "cpu": "cfb89019 2655e249 8c5bb8ce 20b56c95 37807396"
+ },
+ "eeprom-ea": {
+  "frames": 300,
+  "video": "48480eba 4e4562b0 4d2fad4f e38f1fd0 dcff5812",
+  "audio": "4a8dfb66 98dbdfab 43d2621e bf7c18a7 f0ef0cea",
+  "ram": "ab6424fe 05abd320 39b0912b f0a69916 0bfc901b",
+  "vram": "d131ebf5 ee0ebd14 d94f0eba f4ebe41f 1b191d92",
+  "colour": "1e1a295a 59f15ad5 1801bac6 904eca94 4032f970",
+  "z80 ram": "804b6c5b a2e89abb e1829709 7a142dd1 81151671",
+  "cpu": "6f90ebe8 d84460a1 b9d782d1 1165e355 50eb1d52"
+ },
+ "eeprom-codemasters": {
+  "frames": 300,
+  "video": "f74eed80 329ea193 5c70666a 9d48fe74 68860a34",
+  "audio": "4a8dfb66 98dbdfab 43d2621e bf7c18a7 f0ef0cea",
+  "ram": "c5f7d73b e884adb0 1a631699 e5d84402 669718ad",
+  "vram": "d131ebf5 ee0ebd14 d94f0eba f4ebe41f 1b191d92",
+  "colour": "d6d767df 0296a05f 8af4c30a 713faa71 e3f70dde",
+  "z80 ram": "804b6c5b a2e89abb e1829709 7a142dd1 81151671",
+  "cpu": "1c9529e1 5b4c272e b291ea4a 53471654 206f78ab"
+ },
+ "mouse": {
+  "frames": 300,
+  "video": "dc5ee4ee ae34d83d d8acb56d 3d0f9e84 a420e012",
+  "audio": "4a8dfb66 98dbdfab 43d2621e bf7c18a7 f0ef0cea",
+  "ram": "13962de8 4a9fa705 ff45fc91 a88a2b0a fd269a64",
+  "vram": "362ef626 adbc73bf 0f870cfd 7c8b8cd8 4bdfdff7",
+  "colour": "a07f0184 cc3844b9 9cde6b6f 6547134e 2228dd02",
+  "z80 ram": "804b6c5b a2e89abb e1829709 7a142dd1 81151671",
+  "cpu": "090c5f43 10127ad8 32a0e735 c8234f41 4ac455c3"
+ },
+ "disc": {
+  "frames": 600,
+  "video": "f9cb06dd db7cf33e 18e08ed4 0ee3fab3 736de403 41f16c9b d5db12c1 b5d99ebf fa595741 eedf7a38",
+  "audio": "4a8dfb66 38f842e7 86bab6ff 65495579 04107635 f8072de3 0ffcdacf 9f2dafd0 9b5631d0 a6391154",
+  "ram": "da10bd9f 55ca6607 e9a77ffb 5c99704d 86d11c43 8b3555c2 358f622b d12aea21 221fcf7b 2f1f50f5",
+  "vram": "0a2dff12 f3d78c10 3ee72087 27d1ec10 0adb18a9 a994b75e 9b0d88b0 0aa243ec bd275179 357003e5",
+  "colour": "2749c89d e9a25f0d b912834c 0c34b159 3f5503a3 debb2624 9a53c157 ca69a72d 66cfe316 197f1e95",
+  "z80 ram": "2fc9d5e8 ecc9c915 65e5d0b8 e5bc9924 f8d271cf 52ffd0d3 40673a1c 1288a663 81dcd3d7 0c69e3f4",
+  "cpu": "ed289042 79565c7c edc96da8 48b43bbc 5bd01b21 02e7ac17 d1b90858 e05854b7 f2ef5dec b986559f"
+ },
+ "disc-pal": {
+  "frames": 270,
+  "video": "61384908 e2a44264 ec4dc1a3 315daf70 0d5a2753",
+  "audio": "e327c4d7 db1bdee0 0994c59f 635795fa 8172b2aa",
+  "ram": "4ddf1cf9 9180a0db bfbb96a8 78f6f93b fad851d4",
+  "vram": "c0fc990b 5ca40915 bc5b52d6 8f5d2c2c 33484c84",
+  "colour": "e9654f85 6a068023 97b7e4fa 57013980 0f0e8d2e",
+  "z80 ram": "8f868def 85e4901d 5cf70317 a81395d8 6372e7a1",
+  "cpu": "c094c967 58b15a41 7220ad4a 5e407c2d 863e5fb5"
+ }
+}

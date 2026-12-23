@@ -1,0 +1,15 @@
+/build/
+/.tools/
+/node_modules/
+/roms/
+/recordings/
+/.cache/
+# Keep cartridge images in /roms. A bare *.md rule would also hide Markdown.
+*.[gG][eE][nN]
+*.[sS][mM][dD]
+*.[bB][iI][nN]
+*.zip
+*.7z
+*.srm
+__pycache__/
+.DS_Store

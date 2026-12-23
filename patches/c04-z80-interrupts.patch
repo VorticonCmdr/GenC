@@ -1,0 +1,222 @@
+--- a/libraries/clownz80/source/interpreter.c
++++ b/libraries/clownz80/source/interpreter.c
+@@ -123,6 +123,12 @@
+ 	state->program_counter &= 0xFFFF;
+ 
+ 	return data;
++}
++
++static void IncrementR(ClownZ80_State* const state)
++{
++	/* Only the lower 7 bits of the 'R' register are incremented. */
++	state->r = (state->r & 0x80) | ((state->r + 1) & 0x7F);
+ }
+ 
+ static cc_u16f OpcodeFetch(ClownZ80_State* const state, const ClownZ80_ReadAndWriteCallbacks* const callbacks)
+@@ -130,8 +136,7 @@
+ 	/* Opcode fetches take an extra cycle. */
+ 	++state->cycles;
+ 
+-	/* Increment the lower 7 bits of the 'R' register. */
+-	state->r = (state->r & 0x80) | ((state->r + 1) & 0x7F);
++	IncrementR(state);
+ 
+ 	return InstructionMemoryRead(state, callbacks);
+ }
+@@ -893,7 +898,7 @@
+ 			break;
+ 
+ 		case CLOWNZ80_OPCODE_HALT:
+-			/* TODO */
++			state->halted = cc_true;
+ 			break;
+ 
+ 		case CLOWNZ80_OPCODE_ADD_A:
+@@ -1152,6 +1157,7 @@
+ 		case CLOWNZ80_OPCODE_EI:
+ 			state->interrupts_enabled = cc_true;
+ 			state->interrupts_enabled_backup = cc_true;
++			state->interrupt_delayed = cc_true;
+ 			break;
+ 
+ 		case CLOWNZ80_OPCODE_PUSH:
+@@ -2064,6 +2070,8 @@
+ {
+ 	ClownZ80_Reset(state);
+ 
++	state->interrupt_pending = cc_false;
++
+ 	/* Update on the next cycle. */
+ 	state->cycles = 1;
+ }
+@@ -2081,13 +2089,44 @@
+ 	state->interrupt_mode = 0;
+ 	state->i = 0;
+ 	state->r = 0;
++	state->interrupt_delayed = cc_false;
++	state->halted = cc_false;
+ 
+-	state->interrupt_pending = cc_false;
++	/* The interrupt line belongs to the device that is driving it, so it is left alone. */
+ }
+ 
+ void ClownZ80_Interrupt(ClownZ80_State* const state, const cc_bool assert_interrupt)
+ {
+ 	state->interrupt_pending = assert_interrupt;
++}
++
++static void AcceptInterrupt(ClownZ80_State* const state, const ClownZ80_ReadAndWriteCallbacks* const callbacks)
++{
++	/* What the CPU reads from the data bus when it acknowledges an interrupt.
++	   Nothing drives the bus of the Mega Drive's Z80 at that point, so it is pulled high. */
++	const cc_u16f bus_value = 0xFF;
++
++	state->halted = cc_false;
++	state->interrupts_enabled = cc_false;
++	state->interrupts_enabled_backup = cc_false;
++
++	/* The acknowledgement is an opcode fetch with two wait cycles and one more cycle, and it increments 'R' too. */
++	state->cycles += 7;
++	IncrementR(state);
++
++	--state->stack_pointer;
++	state->stack_pointer &= 0xFFFF;
++	MemoryWrite(state, callbacks, state->stack_pointer, state->program_counter >> 8);
++
++	--state->stack_pointer;
++	state->stack_pointer &= 0xFFFF;
++	MemoryWrite(state, callbacks, state->stack_pointer, state->program_counter & 0xFF);
++
++	if (state->interrupt_mode == 2)
++		state->program_counter = MemoryRead16Bit(state, callbacks, ((cc_u16f)state->i << 8) | bus_value);
++	else
++		/* Mode 0 executes the instruction on the data bus. 0xFF is 'RST 38h', making it the same as mode 1. */
++		state->program_counter = 0x38;
+ }
+ 
+ cc_u16f ClownZ80_DoInstruction(ClownZ80_State* const state, const ClownZ80_ReadAndWriteCallbacks* const callbacks)
+@@ -2102,37 +2141,31 @@
+ 
+ 	state->cycles = 0;
+ 
+-	DecodeInstruction(state, callbacks, &instruction);
+-
+-	ExecuteInstruction(state, callbacks, &instruction);
+-
+-	/* Perform interrupt after processing the instruction. */
+-	/* TODO: The other interrupt modes. */
+-	if (state->interrupt_pending
++	/* The interrupt line is sampled at the end of the previous instruction, which is now. */
++	if (state->interrupt_pending
+ 		&& state->interrupts_enabled
+-		/* Interrupts should not be able to occur directly after a prefix instruction. */
+-		&& instruction.metadata->opcode != CLOWNZ80_OPCODE_DD_PREFIX
+-		&& instruction.metadata->opcode != CLOWNZ80_OPCODE_FD_PREFIX
+-		/* Curiously, interrupts do not occur directly after 'EI' instructions either. */
+-		&& instruction.metadata->opcode != CLOWNZ80_OPCODE_EI)
++		/* Interrupts are not accepted directly after an 'EI' instruction. */
++		&& !state->interrupt_delayed
++		/* Interrupts are not accepted directly after a prefix instruction either. */
++		&& state->register_mode == CLOWNZ80_REGISTER_MODE_HL)
+ 	{
+-		state->interrupts_enabled = cc_false;
+-		state->interrupts_enabled_backup = cc_false;
+-		state->interrupt_pending = cc_false;
++		AcceptInterrupt(state, callbacks);
++		return state->cycles;
++	}
+ 
+-		/* TODO: Other interrupt durations. */
+-		state->cycles += 13; /* Interrupt mode 1 duration. */
++	state->interrupt_delayed = cc_false;
+ 
+-		--state->stack_pointer;
+-		state->stack_pointer &= 0xFFFF;
+-		callbacks->write((void*)callbacks->user_data, state->stack_pointer, state->program_counter >> 8);
++	if (state->halted)
++	{
++		/* The CPU executes 'NOP' instructions until there is an interrupt or a reset. */
++		state->cycles += 4;
++		IncrementR(state);
++		return state->cycles;
++	}
+ 
+-		--state->stack_pointer;
+-		state->stack_pointer &= 0xFFFF;
+-		callbacks->write((void*)callbacks->user_data, state->stack_pointer, state->program_counter & 0xFF);
++	DecodeInstruction(state, callbacks, &instruction);
+ 
+-		state->program_counter = 0x38;
+-	}
++	ExecuteInstruction(state, callbacks, &instruction);
+ 
+ 	return state->cycles;
+ }
+--- a/libraries/clownz80/source/interpreter.h
++++ b/libraries/clownz80/source/interpreter.h
+@@ -9,6 +9,9 @@
+ /* Tells users of the state that it has 'interrupt_mode' and 'interrupts_enabled_backup'. */
+ #define CLOWNZ80_INTERRUPT_MODES
+ 
++/* Tells users of the state that it has 'interrupt_delayed' and 'halted'. */
++#define CLOWNZ80_HALT
++
+ typedef struct ClownZ80_State
+ {
+ 	cc_u8l register_mode; /* ClownZ80_RegisterMode */
+@@ -22,7 +25,9 @@
+ 	cc_u8l interrupt_mode;
+ 	cc_bool interrupts_enabled;        /* IFF1 */
+ 	cc_bool interrupts_enabled_backup; /* IFF2 */
+-	cc_bool interrupt_pending;
++	cc_bool interrupt_pending;         /* The level of the interrupt line. Accepting an interrupt does not change it. */
++	cc_bool interrupt_delayed;         /* Set by 'EI' for the duration of the following instruction. */
++	cc_bool halted;
+ } ClownZ80_State;
+ 
+ typedef struct ClownZ80_ReadAndWriteCallbacks
+--- a/source/bus-main-m68k.c
++++ b/source/bus-main-m68k.c
+@@ -1136,9 +1136,12 @@
+ 							{
+ 								const cc_bool new_reset_held = (high_byte & 1) == 0;
+ 
++								/* Without this, the Z80 would lose the time since it was last synchronised when the reset is asserted. */
++								if (clownmdemu->state.z80.reset_held != new_reset_held)
++									SyncZ80(clownmdemu, callback_user_data, target_cycle);
++
+ 								if (clownmdemu->state.z80.reset_held && !new_reset_held)
+ 								{
+-									SyncZ80(clownmdemu, callback_user_data, target_cycle);
+ 									ClownZ80_Reset(&clownmdemu->z80);
+ 									/* TODO: Add a proper reset function? */
+ 									FM_Initialise(&clownmdemu->fm);
+--- a/source/clownmdemu.c
++++ b/source/clownmdemu.c
+@@ -323,6 +323,9 @@
+ 			}
+ 			else if (scanline == console_vertical_resolution)
+ 			{
++				/* According to Vladikcomper, the Z80 interrupt is asserted for roughly 171 Z80 cycles, which is shorter than a scanline. */
++				const CycleMegaDrive z80_interrupt_end_cycle = MakeCycleMegaDrive(current_mega_drive_cycle.cycle + CLOWNMDEMU_Z80_CLOCK_DIVIDER * 171);
++
+ 				clownmdemu->vdp.state.currently_in_vblank = cc_true;
+ 
+ 				/* Do V-Int. */
+@@ -333,12 +336,10 @@
+ 				/* According to Charles MacDonald's gen-hw.txt, this occurs regardless of the 'v_int_enabled' setting. */
+ 				SyncZ80(clownmdemu, &cpu_callback_user_data, current_mega_drive_cycle);
+ 				ClownZ80_Interrupt(&clownmdemu->z80, cc_true);
+-			}
+-			else if (scanline == console_vertical_resolution + 1)
+-			{
+-				/* Assert the Z80 interrupt for a whole scanline. This has the side-effect of causing a second interrupt to occur if the handler exits quickly. */
+-				/* TODO: According to Vladikcomper, this interrupt should be asserted for roughly 171 Z80 cycles. */
+-				SyncZ80(clownmdemu, &cpu_callback_user_data, current_mega_drive_cycle);
++
++				/* Nothing acknowledges the interrupt, so another one occurs if the handler exits before the line is released. */
++				SyncM68k(clownmdemu, &cpu_callback_user_data, z80_interrupt_end_cycle);
++				SyncZ80(clownmdemu, &cpu_callback_user_data, z80_interrupt_end_cycle);
+ 				ClownZ80_Interrupt(&clownmdemu->z80, cc_false);
+ 			}
+ 

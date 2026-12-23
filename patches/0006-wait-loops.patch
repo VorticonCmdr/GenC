@@ -1,0 +1,168 @@
+The 68000 does not step through rounds of a wait loop that cannot end. Changes no behaviour. See docs/m5.md.
+
+What the CPU does next follows from its registers and from the memory it reads. If a loop comes back to the same registers
+and nothing was written and no callback was called on the way, the next round is the same, and so are all after it until this
+call has used up its cycles: while it runs, only callbacks can change memory or raise an interrupt. So whole rounds are only
+counted, and the last one is stepped through as usual. The same goes for a CPU that has stopped.
+
+--- a/libraries/clown68000/source/interpreter/clown68000.c
++++ b/libraries/clown68000/source/interpreter/clown68000.c
+@@ -38,6 +38,7 @@
+ #include <assert.h>
+ #include <stdarg.h>
+ #include <stddef.h>
++#include <string.h>
+ 
+ #include "../common/instruction.h"
+ #include "../common/opcode.h"
+@@ -94,13 +95,21 @@
+ 	} data;
+ } DecodedAddressMode;
+ 
++/* The CPU when it last was at the end of a round, if nothing but direct reads has happened since then. */
++typedef struct Loop
++{
++	cc_bool known;
++	cc_u32f cycles_done;
++	Clown68000_State state;
++} Loop;
++
+ typedef struct Stuff
+ {
+ 	Clown68000_State *state;
+ 	const Clown68000_ReadWriteCallbacks *callbacks;
+ 	const Clown68000_DirectMemory *memory;
+ 	cc_u8f cycles_left_in_instruction;
+-	cc_u32f cycles_done;
++	cc_u32f cycles_done, cycles_to_do;
+ 	/* Set when an exception cuts the current instruction or interrupt short, after the exception itself has been processed.
+ 	   Everything up to the instruction loop must then return without touching the bus, the registers, or the cycle count.
+ 	   This has to be checked after any word or longword access, unless the address is known to be even. */
+@@ -111,6 +120,9 @@
+ 	cc_u32f source_value, destination_value, result_value;
+ 	cc_u32f starting_program_counter;
+ 	cc_bool terminate_early;
++	/* Set by everything but direct reads. */
++	cc_bool side_effects;
++	Loop loop;
+ } Stuff;
+ 
+ /* Error callback. */
+@@ -178,6 +190,8 @@
+ 	if (direct != NULL)
+ 		return (*direct >> (odd ? 0 : 8)) & 0xFF;
+ 
++	stuff->side_effects = cc_true;
++
+ 	return (callbacks->read_callback(callbacks->user_data, (address / 2) & 0x7FFFFF, (cc_bool)!odd, odd, stuff->cycles_done, &stuff->terminate_early) >> (odd ? 0 : 8)) & 0xFF;
+ }
+ 
+@@ -197,6 +211,8 @@
+ 
+ 	if (direct != NULL)
+ 		return *direct;
++
++	stuff->side_effects = cc_true;
+ 
+ 	return callbacks->read_callback(callbacks->user_data, (address / 2) & 0x7FFFFF, cc_true, cc_true, stuff->cycles_done, &stuff->terminate_early);
+ }
+@@ -237,6 +253,8 @@
+ 	const cc_u16f byte = value & 0xFF;
+ 	cc_u16l* const direct = DirectWrite(stuff, (address / 2) & 0x7FFFFF);
+ 
++	stuff->side_effects = cc_true;
++
+ 	if (direct != NULL)
+ 	{
+ 		*direct = odd ? (*direct & 0xFF00) | byte : (*direct & 0x00FF) | byte << 8;
+@@ -257,6 +275,8 @@
+ 		Group0Exception(stuff, 3, address, cc_false);
+ 		return;
+ 	}
++
++	stuff->side_effects = cc_true;
+ 
+ 	direct = DirectWrite(stuff, (address / 2) & 0x7FFFFF);
+ 
+@@ -1933,6 +1953,42 @@
+ 	}
+ }
+ 
++/* Wait loops */
++
++/* How far a wait loop jumps back at most, in bytes: a test and a branch, or just 'BRA.S *'. */
++#define LOOP_LIMIT 16
++
++/* This is called at the end of a round, with the cycles of its last instruction in 'cycles_left_in_instruction'. */
++static void EndLoopRound(Stuff* const stuff)
++{
++	Loop* const loop = &stuff->loop;
++	const cc_u32f cycles_done = stuff->cycles_done + stuff->cycles_left_in_instruction;
++
++	if (stuff->side_effects)
++	{
++		stuff->side_effects = cc_false;
++		loop->known = cc_false;
++		return;
++	}
++
++	/* This compares padding, too. The copy has the same. */
++	if (loop->known && memcmp(&loop->state, stuff->state, sizeof(loop->state)) == 0)
++	{
++		/* Skip whole rounds, but not the one in which 'cycles_to_do' is reached. */
++		const cc_u32f cycles_per_round = cycles_done - loop->cycles_done;
++
++		if (cycles_done < stuff->cycles_to_do)
++			stuff->cycles_done += (stuff->cycles_to_do - 1 - cycles_done) / cycles_per_round * cycles_per_round;
++
++		loop->known = cc_false;
++		return;
++	}
++
++	loop->known = cc_true;
++	loop->cycles_done = cycles_done;
++	memcpy(&loop->state, stuff->state, sizeof(loop->state));
++}
++
+ static void Action_BRA_SHORT(Stuff* const stuff)
+ {
+ 	Clown68000_State* const state = stuff->state;
+@@ -1944,6 +2000,9 @@
+ 		return;
+ 
+ 	stuff->cycles_left_in_instruction += 6;
++
++	if ((stuff->opcode.raw & 0xFF) >= 0x100 - LOOP_LIMIT)
++		EndLoopRound(stuff);
+ }
+ 
+ static void Action_BRA_WORD(Stuff* const stuff)
+@@ -2547,7 +2606,9 @@
+ 	stuff.memory = memory;
+ 	stuff.cycles_left_in_instruction = 0;
+ 	stuff.cycles_done = 0;
++	stuff.cycles_to_do = cycles_to_do;
+ 	stuff.terminate_early = cc_false;
++	stuff.side_effects = cc_true;
+ 
+ 	while ((stuff.cycles_done += stuff.cycles_left_in_instruction) < cycles_to_do && !stuff.terminate_early)
+ 	{
+@@ -2597,6 +2658,10 @@
+ 			if (INSTRUCTION_ABORTED)
+ 				continue;
+ 		}
++		else
++		{
++			EndLoopRound(&stuff);
++		}
+ 
+ 		/* TODO: Does this occur before or after instruction processing? Apparently a Sesame Street game depends on a one-instruction latency.
+ 			https://gendev.spritesmind.net/forum/viewtopic.php?t=2202 */
+@@ -2618,6 +2683,7 @@
+ 			state->status_register |= pending_interrupt << 8;
+ 
+ 			callbacks->interrupt_acknowledge_callback(callbacks->user_data);
++			stuff.side_effects = cc_true;
+ 		}
+ 	}
+ 

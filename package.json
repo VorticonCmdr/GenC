@@ -1,0 +1,32 @@
+{
+  "name": "genc",
+  "private": true,
+  "type": "module",
+  "license": "AGPL-3.0-or-later",
+  "scripts": {
+    "build": "python3 build.py",
+    "start": "python3 -m http.server 5296 --bind 127.0.0.1 --directory build/site",
+    "test": "node --test checks/player.js checks/zip.js checks/trace.js checks/saves.js checks/compat.js checks/z80.js checks/pointing.js checks/mouse.js checks/widescreen.js checks/vdp.js checks/disc.js",
+    "test:browser": "node checks/browser.js && node checks/browser-pointing.js && node checks/browser-wide.js && node checks/browser-disc.js",
+    "m1:build": "python3 build.py --m1",
+    "m1:check": "node lab/check.js",
+    "m1:record": "node lab/record.js",
+    "m1:lab": "python3 build.py --lab",
+    "m1:bench": "node lab/bench.js",
+    "m1:profile": "node lab/profile.js",
+    "m1:cpu:fetch": "python3 -I checks/cpu/fetch.py",
+    "m1:cpu": "python3 checks/cpu/run.py",
+    "m1:cpu:exact": "python3 checks/cpu/run.py --exact",
+    "m1:cpu:baseline": "python3 checks/cpu/run.py --baseline",
+    "m1:cpu:fuzz": "python3 checks/cpu/fuzz.py",
+    "m1:vdp:fuzz": "python3 checks/vdp/fuzz.py",
+    "m1:vdp:selftest": "python3 checks/vdp/fuzz.py --self-test",
+    "m5:stress": "node lab/stress.js",
+    "m5:mutants": "python3 checks/mutants.py",
+    "discover": "node lab/discover.js",
+    "m1:compat": "node lab/check.js --pristine"
+  },
+  "devDependencies": {
+    "playwright": "1.66.0"
+  }
+}

@@ -1,0 +1,35 @@
+The Z80 reads its own RAM without a callback. Changes no behaviour. See docs/m5.md.
+
+--- a/libraries/clownz80/source/interpreter.c
++++ b/libraries/clownz80/source/interpreter.c
+@@ -89,6 +89,9 @@
+ {
+ 	/* Memory accesses take 3 cycles. */
+ 	state->cycles += 3;
++
++	if (address < 0x4000 && callbacks->ram != NULL)
++		return callbacks->ram[address % 0x2000];
+ 
+ 	return callbacks->read((void*)callbacks->user_data, address);
+ }
+--- a/libraries/clownz80/source/interpreter.h
++++ b/libraries/clownz80/source/interpreter.h
+@@ -38,6 +38,8 @@
+ 	void (*write_port)(void *user_data, cc_u16f address, cc_u16f value);
+ 	CC_ATTRIBUTE_PRINTF(2, 3) void (*log)(void *user_data, const char* const format, ...);
+ 	const void *user_data;
++	/* 8KiB that can be read below 0x4000, where they appear twice, without a callback. NULL if there are none. */
++	const cc_u8l *ram;
+ } ClownZ80_ReadAndWriteCallbacks;
+ 
+ void ClownZ80_Constant_Initialise(void);
+--- a/source/bus-z80.c
++++ b/source/bus-z80.c
+@@ -53,6 +53,7 @@
+ 	z80_read_write_callbacks.write_port = Z80PortWriteCallback;
+ 	z80_read_write_callbacks.log = Z80LogCallback;
+ 	z80_read_write_callbacks.user_data = other_state;
++	z80_read_write_callbacks.ram = clownmdemu->state.z80.ram;
+ 
+ 	SyncCPUCommon(clownmdemu, &other_state->sync.z80, target_cycle.cycle, z80_not_running, SyncZ80Callback, &z80_read_write_callbacks);
+ }

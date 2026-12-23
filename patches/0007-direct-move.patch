@@ -1,0 +1,208 @@
+The 68000 instruction MOVE does without the generic operand decoding. Changes no behaviour. See docs/m5.md.
+
+This is a second copy of what the core says about MOVE: its address modes, cycles, flags and order of accesses. A patch that
+changes one of those has to change it here, too. Without this patch everything works the same, and is some 1% slower.
+
+--- a/libraries/clown68000/source/interpreter/clown68000.c
++++ b/libraries/clown68000/source/interpreter/clown68000.c
+@@ -2549,6 +2549,181 @@
+ }
+ 
+ 
++/* A direct way through 'MOVE' */
++
++/* Does the same as the microcode for 'INSTRUCTION_MOVE', but with the address mode and the operand size at hand, rather than
++   in 'stuff' and behind function pointers. Whatever is not a valid 'MOVE' is left to 'DecodeOpcode'. */
++static cc_bool IsMove(const cc_u32f opcode)
++{
++	const cc_u8f source_mode = (opcode >> 3) & 7, source_register = opcode & 7;
++	const cc_u8f destination_mode = (opcode >> 6) & 7, destination_register = (opcode >> 9) & 7;
++
++	return (opcode & 0xC000) == 0 && (opcode & 0x3000) != 0
++		&& source_mode != ADDRESS_MODE_ADDRESS_REGISTER && destination_mode != ADDRESS_MODE_ADDRESS_REGISTER
++		&& (source_mode != ADDRESS_MODE_SPECIAL || source_register <= ADDRESS_MODE_REGISTER_SPECIAL_IMMEDIATE)
++		&& (destination_mode != ADDRESS_MODE_SPECIAL || destination_register <= ADDRESS_MODE_REGISTER_SPECIAL_ABSOLUTE_LONG);
++}
++
++static cc_u32f GetDisplacement(Stuff* const stuff)
++{
++	const cc_u32f extension_word = ReadWord(stuff, stuff->state->program_counter);
++
++	return CC_SIGN_EXTEND_ULONG(15, extension_word);
++}
++
++static cc_u32f GetIndex(Stuff* const stuff)
++{
++	Clown68000_State* const state = stuff->state;
++	const cc_u32f extension_word = ReadWord(stuff, state->program_counter);
++	const cc_u32f index = ((extension_word & 0x8000) != 0 ? state->address_registers : state->data_registers)[(extension_word >> 12) & 7];
++
++	return ((extension_word & 0x0800) != 0 ? index : CC_SIGN_EXTEND_ULONG(15, index)) + CC_SIGN_EXTEND_ULONG(7, extension_word);
++}
++
++/* Also counts the cycles, and moves the registers. */
++static cc_u32f GetAddress(Stuff* const stuff, const cc_u8f mode, const cc_u8f number, const cc_u8f size)
++{
++	Clown68000_State* const state = stuff->state;
++	/* The stack pointer moves two bytes instead of one byte, for alignment purposes */
++	const cc_u8f step = number == 7 && size == 1 ? 2 : size;
++
++	cc_u32f address = state->address_registers[number];
++
++	stuff->cycles_left_in_instruction += size == 4 ? 8 : 4;
++
++	switch (mode)
++	{
++		case ADDRESS_MODE_ADDRESS_REGISTER_INDIRECT_WITH_POSTINCREMENT:
++			IncrementRegister(&state->address_registers[number], step);
++			break;
++
++		case ADDRESS_MODE_ADDRESS_REGISTER_INDIRECT_WITH_PREDECREMENT:
++			DecrementRegister(&state->address_registers[number], step);
++			address = state->address_registers[number];
++			stuff->cycles_left_in_instruction += 2;
++			break;
++
++		case ADDRESS_MODE_ADDRESS_REGISTER_INDIRECT_WITH_DISPLACEMENT:
++			address += GetDisplacement(stuff);
++			IncrementProgramCounter(state, 2);
++			stuff->cycles_left_in_instruction += 4;
++			break;
++
++		case ADDRESS_MODE_ADDRESS_REGISTER_INDIRECT_WITH_INDEX:
++			address += GetIndex(stuff);
++			IncrementProgramCounter(state, 2);
++			stuff->cycles_left_in_instruction += 6;
++			break;
++
++		case ADDRESS_MODE_SPECIAL:
++			address = state->program_counter;
++
++			switch (number)
++			{
++				case ADDRESS_MODE_REGISTER_SPECIAL_ABSOLUTE_SHORT:
++					address = GetDisplacement(stuff);
++					IncrementProgramCounter(state, 2);
++					stuff->cycles_left_in_instruction += 4;
++					break;
++
++				case ADDRESS_MODE_REGISTER_SPECIAL_ABSOLUTE_LONG:
++					address = ReadLongWord(stuff, state->program_counter);
++					IncrementProgramCounter(state, 4);
++					stuff->cycles_left_in_instruction += 8;
++					break;
++
++				case ADDRESS_MODE_REGISTER_SPECIAL_PROGRAM_COUNTER_WITH_DISPLACEMENT:
++					address += GetDisplacement(stuff);
++					IncrementProgramCounter(state, 2);
++					stuff->cycles_left_in_instruction += 4;
++					break;
++
++				case ADDRESS_MODE_REGISTER_SPECIAL_PROGRAM_COUNTER_WITH_INDEX:
++					address += GetIndex(stuff);
++					IncrementProgramCounter(state, 2);
++					stuff->cycles_left_in_instruction += 6;
++					break;
++
++				case ADDRESS_MODE_REGISTER_SPECIAL_IMMEDIATE:
++					/* A byte-sized immediate value occupies two bytes of space */
++					address += size == 1 ? 1 : 0;
++					IncrementProgramCounter(state, size == 4 ? 4 : 2);
++					break;
++			}
++
++			break;
++	}
++
++	return address & 0xFFFFFFFF;
++}
++
++static void DoMove(Stuff* const stuff, const cc_u32f opcode)
++{
++	static const cc_u8l sizes[4] = {0, 1, 4, 2};
++
++	Clown68000_State* const state = stuff->state;
++	const cc_u8f size = sizes[(opcode >> 12) & 3];
++	const cc_u32f mask = 0xFFFFFFFF >> (32 - size * 8);
++	const cc_u8f source_mode = (opcode >> 3) & 7, source_register = opcode & 7;
++	const cc_u8f destination_mode = (opcode >> 6) & 7, destination_register = (opcode >> 9) & 7;
++
++	cc_u32f value;
++
++	if (source_mode == ADDRESS_MODE_DATA_REGISTER)
++	{
++		value = state->data_registers[source_register] & mask;
++	}
++	else
++	{
++		const cc_u32f address = GetAddress(stuff, source_mode, source_register, size);
++
++		if (size == 1)
++			value = ReadByte(stuff, address);
++		else if (size == 2)
++			value = ReadWord(stuff, address);
++		else if (source_mode == ADDRESS_MODE_ADDRESS_REGISTER_INDIRECT_WITH_PREDECREMENT)
++			value = ReadLongWordBackwards(stuff, address);
++		else
++			value = ReadLongWord(stuff, address);
++
++		if (stuff->instruction_aborted)
++			return;
++	}
++
++	if (destination_mode == ADDRESS_MODE_DATA_REGISTER)
++	{
++		state->data_registers[destination_register] = (state->data_registers[destination_register] & ~mask) | value;
++	}
++	else
++	{
++		const cc_u32f address = GetAddress(stuff, destination_mode, destination_register, size);
++
++		if (size == 1)
++			WriteByte(stuff, address, value);
++		else if (size == 2)
++			WriteWord(stuff, address, value);
++		else if (destination_mode == ADDRESS_MODE_ADDRESS_REGISTER_INDIRECT_WITH_PREDECREMENT)
++			WriteLongWordBackwards(stuff, address, value);
++		else
++			WriteLongWord(stuff, address, value);
++
++		/* A predecrement costs nothing here. */
++		if (destination_mode == ADDRESS_MODE_ADDRESS_REGISTER_INDIRECT_WITH_PREDECREMENT)
++			stuff->cycles_left_in_instruction -= 2;
++
++		if (stuff->instruction_aborted)
++			return;
++	}
++
++	state->status_register &= ~(CONDITION_CODE_NEGATIVE | CONDITION_CODE_ZERO | CONDITION_CODE_OVERFLOW | CONDITION_CODE_CARRY);
++
++	if (value == 0)
++		state->status_register |= CONDITION_CODE_ZERO;
++	else if ((value & (mask ^ (mask >> 1))) != 0)
++		state->status_register |= CONDITION_CODE_NEGATIVE;
++}
++
++
+ /* API */
+ 
+ void Clown68000_Reset(Clown68000_State *state, const Clown68000_ReadWriteCallbacks *callbacks)
+@@ -2630,13 +2805,14 @@
+ 			if (INSTRUCTION_ABORTED)
+ 				continue;
+ 
+-			instruction = DecodeOpcode(&stuff.opcode, opcode);
+-
+ 			/* We already pre-fetched the instruction, so just advance past it. */
+-			state->instruction_register = stuff.opcode.raw;
++			state->instruction_register = opcode;
+ 			IncrementProgramCounter(state, 2);
+ 
+-			switch (instruction)
++			/* Common enough to be worth it. */
++			if (IsMove(opcode))
++				DoMove(&stuff, opcode);
++			else switch ((instruction = DecodeOpcode(&stuff.opcode, opcode)))
+ 			{
+ 				/* Do this to optimise the switch statement by eliminating the bounds-checking. */
+ 				default:

@@ -1,0 +1,1029 @@
+{
+ "stage": {
+  "frames": 600,
+  "abortsInAll": 0,
+  "framesWithAbort": 0,
+  "peakEntries": 487,
+  "aborts": 0,
+  "m68kSyncs": 487,
+  "m68kEntries": 482.4,
+  "m68kInstructions": 8122.2,
+  "z80Syncs": 10.9,
+  "z80Instructions": 5584.1,
+  "z80Reads": 14874.7,
+  "z80Writes": 145.7,
+  "fmSyncs": 70.7,
+  "fmBatches": 59.7,
+  "fmFrames": 888.7,
+  "psgBatches": 6,
+  "psgSamples": 3732,
+  "streamReads": 11394.2,
+  "fmSilentOperators": 14570.6,
+  "fmIdleOperators": 14426.4,
+  "fmIdleChannels": 3572,
+  "psgSilentSamples": 7993,
+  "lines": 224,
+  "linesWithoutSprites": 3.2,
+  "spriteCacheFills": 1,
+  "tiles": 18752,
+  "blankTiles": 257.5,
+  "reads": {
+   "rom": 12125.4,
+   "z80": 1,
+   "io": 15.9,
+   "control": 1,
+   "vdp": 2,
+   "ram": 832,
+   "all": 12977
+  },
+  "writes": {
+   "rom": 414.5,
+   "z80": 2.5,
+   "io": 17.9,
+   "control": 2,
+   "vdp": 107.5,
+   "ram": 1159.2,
+   "all": 1704
+  },
+  "dmaReads": {
+   "rom": 1.8,
+   "ram": 674.3,
+   "all": 676
+  },
+  "z80WindowReads": {
+   "rom": 63.4,
+   "all": 63
+  },
+  "z80WindowWrites": {
+   "vdp": 5,
+   "all": 5
+  },
+  "opcodes": {
+   "distinct": 146,
+   "top16": 44.2,
+   "top64": 96.9,
+   "most": [
+    [
+     "0241",
+     4.2
+    ],
+    [
+     "30c0",
+     4.2
+    ],
+    [
+     "9079",
+     3.4
+    ],
+    [
+     "51cf",
+     3.3
+    ],
+    [
+     "3202",
+     3.2
+    ],
+    [
+     "3031",
+     2.9
+    ],
+    [
+     "30c3",
+     2.9
+    ],
+    [
+     "5642",
+     2.9
+    ],
+    [
+     "d241",
+     2.9
+    ],
+    [
+     "c0fc",
+     2.9
+    ],
+    [
+     "0041",
+     1.9
+    ],
+    [
+     "2005",
+     1.9
+    ],
+    [
+     "2400",
+     1.9
+    ],
+    [
+     "24c0",
+     1.9
+    ],
+    [
+     "3205",
+     1.9
+    ],
+    [
+     "4622",
+     1.9
+    ]
+   ]
+  }
+ },
+ "stage-pal": {
+  "frames": 300,
+  "abortsInAll": 0,
+  "framesWithAbort": 0,
+  "peakEntries": 553,
+  "aborts": 0,
+  "m68kSyncs": 552.9,
+  "m68kEntries": 547.1,
+  "m68kInstructions": 9372.2,
+  "z80Syncs": 10.9,
+  "z80Instructions": 6574.4,
+  "z80Reads": 17601.1,
+  "z80Writes": 144.8,
+  "fmSyncs": 70.4,
+  "fmBatches": 59.4,
+  "fmFrames": 1055.6,
+  "psgBatches": 5.9,
+  "psgSamples": 4433,
+  "streamReads": 12962.5,
+  "fmSilentOperators": 17624.4,
+  "fmIdleOperators": 17365,
+  "fmIdleChannels": 4254.7,
+  "psgSilentSamples": 9546.1,
+  "lines": 239.9,
+  "linesWithoutSprites": 5,
+  "spriteCacheFills": 1,
+  "tiles": 16220.5,
+  "blankTiles": 262.1,
+  "reads": {
+   "rom": 13860.9,
+   "z80": 1,
+   "io": 15.8,
+   "control": 1,
+   "vdp": 2,
+   "ram": 904,
+   "all": 14785
+  },
+  "writes": {
+   "rom": 578,
+   "z80": 3.9,
+   "io": 17.8,
+   "control": 2,
+   "vdp": 116.3,
+   "ram": 1227.7,
+   "all": 1946
+  },
+  "dmaReads": {
+   "rom": 3.6,
+   "ram": 670.9,
+   "all": 675
+  },
+  "z80WindowReads": {
+   "rom": 62.9,
+   "all": 63
+  },
+  "z80WindowWrites": {
+   "vdp": 4.9,
+   "all": 5
+  },
+  "opcodes": {
+   "distinct": 146,
+   "top16": 41.4,
+   "top64": 97.2,
+   "most": [
+    [
+     "0241",
+     3.7
+    ],
+    [
+     "30c0",
+     3.6
+    ],
+    [
+     "9079",
+     2.9
+    ],
+    [
+     "c0fc",
+     2.9
+    ],
+    [
+     "51cf",
+     2.9
+    ],
+    [
+     "3202",
+     2.7
+    ],
+    [
+     "3031",
+     2.5
+    ],
+    [
+     "30c3",
+     2.5
+    ],
+    [
+     "5642",
+     2.5
+    ],
+    [
+     "d241",
+     2.5
+    ],
+    [
+     "0041",
+     2.1
+    ],
+    [
+     "2005",
+     2.1
+    ],
+    [
+     "2400",
+     2.1
+    ],
+    [
+     "24c0",
+     2.1
+    ],
+    [
+     "3205",
+     2.1
+    ],
+    [
+     "6902",
+     2.1
+    ]
+   ]
+  }
+ },
+ "stage-interlace": {
+  "frames": 300,
+  "abortsInAll": 0,
+  "framesWithAbort": 0,
+  "peakEntries": 487,
+  "aborts": 0,
+  "m68kSyncs": 487,
+  "m68kEntries": 482,
+  "m68kInstructions": 8111.9,
+  "z80Syncs": 10.9,
+  "z80Instructions": 5529.1,
+  "z80Reads": 14728.1,
+  "z80Writes": 144.3,
+  "fmSyncs": 70.2,
+  "fmBatches": 59.2,
+  "fmFrames": 888.7,
+  "psgBatches": 5.9,
+  "psgSamples": 3732,
+  "streamReads": 11390.9,
+  "fmSilentOperators": 14769.7,
+  "fmIdleOperators": 14634.1,
+  "fmIdleChannels": 3589.3,
+  "psgSilentSamples": 8061.6,
+  "lines": 448,
+  "linesWithoutSprites": 282.2,
+  "spriteCacheFills": 1,
+  "tiles": 37504,
+  "blankTiles": 21748.2,
+  "reads": {
+   "rom": 12105.9,
+   "z80": 1,
+   "io": 15.7,
+   "control": 1,
+   "vdp": 2,
+   "ram": 887,
+   "all": 13013
+  },
+  "writes": {
+   "rom": 399.6,
+   "z80": 3.9,
+   "io": 17.7,
+   "control": 2,
+   "vdp": 110,
+   "ram": 1211.6,
+   "all": 1745
+  },
+  "dmaReads": {
+   "rom": 3.6,
+   "ram": 668.7,
+   "all": 672
+  },
+  "z80WindowReads": {
+   "rom": 62.7,
+   "all": 63
+  },
+  "z80WindowWrites": {
+   "vdp": 4.9,
+   "all": 5
+  },
+  "opcodes": {
+   "distinct": 145,
+   "top16": 43.9,
+   "top64": 96.8,
+   "most": [
+    [
+     "0241",
+     4.2
+    ],
+    [
+     "30c0",
+     4.1
+    ],
+    [
+     "9079",
+     3.4
+    ],
+    [
+     "51cf",
+     3.4
+    ],
+    [
+     "3202",
+     3.2
+    ],
+    [
+     "3031",
+     2.9
+    ],
+    [
+     "30c3",
+     2.9
+    ],
+    [
+     "5642",
+     2.9
+    ],
+    [
+     "d241",
+     2.9
+    ],
+    [
+     "c0fc",
+     2.8
+    ],
+    [
+     "0041",
+     1.9
+    ],
+    [
+     "2005",
+     1.9
+    ],
+    [
+     "2400",
+     1.9
+    ],
+    [
+     "24c0",
+     1.9
+    ],
+    [
+     "3205",
+     1.9
+    ],
+    [
+     "6902",
+     1.9
+    ]
+   ]
+  }
+ },
+ "faults": {
+  "frames": 300,
+  "abortsInAll": 2506,
+  "framesWithAbort": 240,
+  "peakEntries": 487,
+  "aborts": 8.4,
+  "m68kSyncs": 487,
+  "m68kEntries": 487,
+  "m68kInstructions": 735.3,
+  "z80Syncs": 3,
+  "z80Instructions": 0,
+  "z80Reads": 0,
+  "z80Writes": 0,
+  "fmSyncs": 1,
+  "fmBatches": 1,
+  "fmFrames": 888.7,
+  "psgBatches": 2.4,
+  "psgSamples": 3732,
+  "streamReads": 1037.4,
+  "fmSilentOperators": 21328,
+  "fmIdleOperators": 21328,
+  "fmIdleChannels": 5332,
+  "psgSilentSamples": 11196,
+  "lines": 224,
+  "linesWithoutSprites": 224,
+  "spriteCacheFills": 0,
+  "tiles": 15232,
+  "blankTiles": 15232,
+  "reads": {
+   "rom": 1067.9,
+   "io": 0.8,
+   "ram": 330.1,
+   "all": 1399
+  },
+  "writes": {
+   "io": 0.8,
+   "vdp": 4,
+   "ram": 380,
+   "all": 385
+  },
+  "dmaReads": {
+   "all": 0
+  },
+  "z80WindowReads": {
+   "all": 0
+  },
+  "z80WindowWrites": {
+   "all": 0
+  },
+  "opcodes": {
+   "distinct": 70,
+   "top16": 84.3,
+   "top64": 100,
+   "most": [
+    [
+     "36c0",
+     15.7
+    ],
+    [
+     "3018",
+     13.8
+    ],
+    [
+     "51c9",
+     13.8
+    ],
+    [
+     "b144",
+     13.8
+    ],
+    [
+     "4298",
+     3.7
+    ],
+    [
+     "51c8",
+     3.7
+    ],
+    [
+     "4e73",
+     2.1
+    ],
+    [
+     "6000",
+     2.1
+    ],
+    [
+     "303c",
+     2
+    ],
+    [
+     "41ef",
+     2
+    ],
+    [
+     "48e7",
+     2
+    ],
+    [
+     "4cdf",
+     2
+    ],
+    [
+     "4e75",
+     2
+    ],
+    [
+     "6100",
+     2
+    ],
+    [
+     "6506",
+     2
+    ],
+    [
+     "7206",
+     2
+    ]
+   ]
+  }
+ },
+ "combat-cars": {
+  "frames": 8770,
+  "abortsInAll": 0,
+  "framesWithAbort": 0,
+  "peakEntries": 488,
+  "aborts": 0,
+  "m68kSyncs": 487,
+  "m68kEntries": 484.9,
+  "m68kInstructions": 12036.2,
+  "z80Syncs": 11.5,
+  "z80Instructions": 6602.1,
+  "z80Reads": 13627.6,
+  "z80Writes": 337.5,
+  "fmSyncs": 656.5,
+  "fmBatches": 328.5,
+  "fmFrames": 888.7,
+  "psgBatches": 1,
+  "psgSamples": 3732,
+  "streamReads": 15471.5,
+  "fmSilentOperators": 14334.8,
+  "fmIdleOperators": 7151.9,
+  "fmIdleChannels": 1563.7,
+  "psgSilentSamples": 14928,
+  "lines": 317.6,
+  "linesWithoutSprites": 255.4,
+  "spriteCacheFills": 0.8,
+  "tiles": 24184.9,
+  "blankTiles": 12295.6,
+  "reads": {
+   "rom": 15627.2,
+   "z80": 2.5,
+   "io": 6.7,
+   "control": 5.4,
+   "vdp": 321.2,
+   "ram": 2060.1,
+   "all": 18023
+  },
+  "writes": {
+   "z80": 8.5,
+   "io": 10.2,
+   "control": 4.5,
+   "vdp": 133.7,
+   "ram": 1294.7,
+   "all": 1452
+  },
+  "dmaReads": {
+   "rom": 27.1,
+   "ram": 386.9,
+   "all": 414
+  },
+  "z80WindowReads": {
+   "rom": 155.6,
+   "all": 156
+  },
+  "z80WindowWrites": {
+   "all": 0
+  },
+  "opcodes": {
+   "distinct": 1148,
+   "top16": 59.3,
+   "top64": 77.3,
+   "most": [
+    [
+     "60fe",
+     41.2
+    ],
+    [
+     "4e75",
+     1.7
+    ],
+    [
+     "0c00",
+     1.7
+    ],
+    [
+     "102e",
+     1.7
+    ],
+    [
+     "6df4",
+     1.7
+    ],
+    [
+     "e218",
+     1.7
+    ],
+    [
+     "51c9",
+     1.4
+    ],
+    [
+     "6100",
+     1.1
+    ],
+    [
+     "66f4",
+     0.9
+    ],
+    [
+     "103c",
+     0.9
+    ],
+    [
+     "b02e",
+     0.9
+    ],
+    [
+     "e318",
+     0.9
+    ],
+    [
+     "7000",
+     0.9
+    ],
+    [
+     "6704",
+     0.9
+    ],
+    [
+     "0240",
+     0.8
+    ],
+    [
+     "4258",
+     0.8
+    ]
+   ]
+  }
+ },
+ "lemmings": {
+  "frames": 5556,
+  "abortsInAll": 0,
+  "framesWithAbort": 0,
+  "peakEntries": 487,
+  "aborts": 0,
+  "m68kSyncs": 487,
+  "m68kEntries": 453.1,
+  "m68kInstructions": 7466.5,
+  "z80Syncs": 19,
+  "z80Instructions": 5575.5,
+  "z80Reads": 12343.1,
+  "z80Writes": 794,
+  "fmSyncs": 1012.3,
+  "fmBatches": 498.3,
+  "fmFrames": 888.7,
+  "psgBatches": 7.7,
+  "psgSamples": 3732,
+  "streamReads": 14973.9,
+  "fmSilentOperators": 11818.7,
+  "fmIdleOperators": 10202.3,
+  "fmIdleChannels": 2192.4,
+  "psgSilentSamples": 10800.3,
+  "lines": 224,
+  "linesWithoutSprites": 77.6,
+  "spriteCacheFills": 0.9,
+  "tiles": 14712.7,
+  "blankTiles": 9830.7,
+  "reads": {
+   "rom": 15204.2,
+   "z80": 0.8,
+   "io": 2.9,
+   "control": 5.5,
+   "vdp": 2.5,
+   "ram": 4611.4,
+   "all": 19827
+  },
+  "writes": {
+   "z80": 0.9,
+   "io": 2.9,
+   "control": 10.9,
+   "vdp": 75,
+   "ram": 4440.6,
+   "all": 4530
+  },
+  "dmaReads": {
+   "rom": 100.9,
+   "ram": 2055.6,
+   "all": 2157
+  },
+  "z80WindowReads": {
+   "rom": 13.9,
+   "all": 14
+  },
+  "z80WindowWrites": {
+   "vdp": 6.7,
+   "all": 7
+  },
+  "opcodes": {
+   "distinct": 1101,
+   "top16": 74.6,
+   "top64": 86.7,
+   "most": [
+    [
+     "0839",
+     16.1
+    ],
+    [
+     "66f6",
+     16.1
+    ],
+    [
+     "20e9",
+     12.7
+    ],
+    [
+     "4a39",
+     10.4
+    ],
+    [
+     "66f8",
+     10.3
+    ],
+    [
+     "51ca",
+     1.3
+    ],
+    [
+     "d058",
+     1.3
+    ],
+    [
+     "48e6",
+     0.9
+    ],
+    [
+     "51cf",
+     0.9
+    ],
+    [
+     "6700",
+     0.8
+    ],
+    [
+     "51c9",
+     0.7
+    ],
+    [
+     "e355",
+     0.7
+    ],
+    [
+     "e356",
+     0.7
+    ],
+    [
+     "6600",
+     0.7
+    ],
+    [
+     "51c8",
+     0.6
+    ],
+    [
+     "20c0",
+     0.5
+    ]
+   ]
+  }
+ },
+ "outrun": {
+  "frames": 5100,
+  "abortsInAll": 0,
+  "framesWithAbort": 0,
+  "peakEntries": 488,
+  "aborts": 0,
+  "m68kSyncs": 487,
+  "m68kEntries": 482,
+  "m68kInstructions": 10413.7,
+  "z80Syncs": 7.5,
+  "z80Instructions": 6232.5,
+  "z80Reads": 12793.1,
+  "z80Writes": 744.7,
+  "fmSyncs": 452.4,
+  "fmBatches": 315,
+  "fmFrames": 888.7,
+  "psgBatches": 7.4,
+  "psgSamples": 3732,
+  "streamReads": 14757.9,
+  "fmSilentOperators": 9083.2,
+  "fmIdleOperators": 9031.1,
+  "fmIdleChannels": 2256.7,
+  "psgSilentSamples": 13176.7,
+  "lines": 224,
+  "linesWithoutSprites": 74.8,
+  "spriteCacheFills": 0.3,
+  "tiles": 18175.4,
+  "blankTiles": 7896.9,
+  "reads": {
+   "rom": 15497.3,
+   "io": 0.7,
+   "control": 1.6,
+   "vdp": 185.8,
+   "ram": 6904,
+   "all": 22589
+  },
+  "writes": {
+   "z80": 2,
+   "io": 0.7,
+   "control": 3.2,
+   "vdp": 791.8,
+   "ram": 2216.7,
+   "all": 3014
+  },
+  "dmaReads": {
+   "rom": 259.3,
+   "ram": 317.1,
+   "all": 576
+  },
+  "z80WindowReads": {
+   "rom": 109.8,
+   "all": 110
+  },
+  "z80WindowWrites": {
+   "vdp": 6.4,
+   "all": 6
+  },
+  "opcodes": {
+   "distinct": 889,
+   "top16": 51.5,
+   "top64": 84.1,
+   "most": [
+    [
+     "4a38",
+     11.7
+    ],
+    [
+     "67fa",
+     11.7
+    ],
+    [
+     "6700",
+     4.6
+    ],
+    [
+     "51c8",
+     3.1
+    ],
+    [
+     "23fc",
+     1.8
+    ],
+    [
+     "4e73",
+     1.8
+    ],
+    [
+     "0c39",
+     1.8
+    ],
+    [
+     "23f8",
+     1.8
+    ],
+    [
+     "5878",
+     1.7
+    ],
+    [
+     "6608",
+     1.7
+    ],
+    [
+     "6500",
+     1.7
+    ],
+    [
+     "45ea",
+     1.7
+    ],
+    [
+     "9443",
+     1.6
+    ],
+    [
+     "64fa",
+     1.6
+    ],
+    [
+     "41e8",
+     1.6
+    ],
+    [
+     "4841",
+     1.5
+    ]
+   ]
+  }
+ },
+ "quackshot": {
+  "frames": 600,
+  "abortsInAll": 1,
+  "framesWithAbort": 1,
+  "peakEntries": 487,
+  "aborts": 0,
+  "m68kSyncs": 487,
+  "m68kEntries": 487,
+  "m68kInstructions": 19561.5,
+  "z80Syncs": 3,
+  "z80Instructions": 9915.3,
+  "z80Reads": 16538.1,
+  "z80Writes": 9.4,
+  "fmSyncs": 1,
+  "fmBatches": 1,
+  "fmFrames": 888.7,
+  "psgBatches": 1,
+  "psgSamples": 3732,
+  "streamReads": 23441.3,
+  "fmSilentOperators": 21328,
+  "fmIdleOperators": 21328,
+  "fmIdleChannels": 5332,
+  "psgSilentSamples": 14928,
+  "lines": 224,
+  "linesWithoutSprites": 224,
+  "spriteCacheFills": 0,
+  "tiles": 0,
+  "blankTiles": 0,
+  "reads": {
+   "rom": 16829.3,
+   "rom2": 1747.6,
+   "high": 5242.9,
+   "z80": 54.6,
+   "io": 3.4,
+   "control": 0.2,
+   "ram": 0.1,
+   "all": 23878
+  },
+  "writes": {
+   "z80": 0.1,
+   "vdp": 0.2,
+   "ram": 54.6,
+   "all": 55
+  },
+  "dmaReads": {
+   "all": 0
+  },
+  "z80WindowReads": {
+   "all": 0
+  },
+  "z80WindowWrites": {
+   "all": 0
+  },
+  "opcodes": {
+   "distinct": 81,
+   "top16": 100,
+   "top64": 100,
+   "most": [
+    [
+     "4e71",
+     48.9
+    ],
+    [
+     "60fa",
+     24.4
+    ],
+    [
+     "0000",
+     19.7
+    ],
+    [
+     "64fa",
+     2.2
+    ],
+    [
+     "b088",
+     2.2
+    ],
+    [
+     "d258",
+     2.2
+    ],
+    [
+     "2d00",
+     0.1
+    ],
+    [
+     "51ce",
+     0.1
+    ],
+    [
+     "2680",
+     0
+    ],
+    [
+     "10dd",
+     0
+    ],
+    [
+     "51ca",
+     0
+    ],
+    [
+     "51cb",
+     0
+    ],
+    [
+     "1a1d",
+     0
+    ],
+    [
+     "3885",
+     0
+    ],
+    [
+     "51c9",
+     0
+    ],
+    [
+     "da47",
+     0
+    ]
+   ]
+  }
+ }
+}

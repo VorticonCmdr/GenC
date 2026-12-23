@@ -1,0 +1,292 @@
+--- a/source/bus-main-m68k.c
++++ b/source/bus-main-m68k.c
+@@ -388,7 +388,10 @@
+ 	const IOPortToController_Parameters *parameters = (const IOPortToController_Parameters*)user_data;
+ 	ClownMDEmu* const clownmdemu = parameters->clownmdemu;
+ 
+-	ControllerManager_Write(&clownmdemu->controller_manager, parameters->joypad_index, cycles, value);
++	/* Lines that the console does not drive are pulled high. The mouse cares, as it looks at two of them. */
++	const cc_u8f floating = clownmdemu->controller_manager.state.mice[parameters->joypad_index].connected ? ~clownmdemu->state.io_ports[parameters->joypad_index].mask & 0x7F : 0;
++
++	ControllerManager_Write(&clownmdemu->controller_manager, parameters->joypad_index, cycles, value | floating);
+ }
+ 
+ cc_u8f SyncIOPortAndRead(CPUCallbackUserData* const callback_user_data, const CycleMegaDrive target_cycle, const cc_u16f joypad_index)
+--- a/source/controller-manager.c
++++ b/source/controller-manager.c
+@@ -10,12 +10,18 @@
+ 
+ 	for (i = 0; i < CC_COUNT_OF(manager->state.sega_multitaps); ++i)
+ 		ControllerMultitapSega_Initialise(&manager->state.sega_multitaps[i]);
++
++	for (i = 0; i < CC_COUNT_OF(manager->state.mice); ++i)
++		Mouse_Initialise(&manager->state.mice[i], cc_false);
+ }
+ 
+ cc_u8f ControllerManager_Read(ControllerManager* const manager, const cc_u8f port_index, const cc_u16f microseconds, const Controller_Callback callback, const void* const user_data)
+ {
+ 	assert(port_index < 2);
+ 
++	if (manager->state.mice[port_index].connected)
++		return Mouse_Read(&manager->state.mice[port_index], microseconds);
++
+ 	switch (manager->configuration.protocol)
+ 	{
+ 		default:
+@@ -39,6 +45,12 @@
+ {
+ 	assert(port_index < 2);
+ 
++	if (manager->state.mice[port_index].connected)
++	{
++		Mouse_Write(&manager->state.mice[port_index], value, microseconds);
++		return;
++	}
++
+ 	switch (manager->configuration.protocol)
+ 	{
+ 		default:
+@@ -56,4 +68,14 @@
+ 			ControllerMultitapSega_Write(&manager->state.sega_multitaps[port_index], value);
+ 			break;
+ 	}
++}
++
++void ControllerManager_ConnectMouse(ControllerManager* const manager, const cc_u8f port_index, const cc_bool connected)
++{
++	Mouse* const mouse = &manager->state.mice[port_index];
++
++	assert(port_index < 2);
++
++	if (mouse->connected != connected)
++		Mouse_Initialise(mouse, connected);
+ }
+--- a/source/controller-manager.h
++++ b/source/controller-manager.h
+@@ -3,6 +3,7 @@
+ 
+ #include "controller-multitap-ea.h"
+ #include "controller-multitap-sega.h"
++#include "mouse.h"
+ 
+ typedef enum ControllerManager_Protocol
+ {
+@@ -20,6 +21,7 @@
+ {
+ 	ControllerMultitapEA ea_multitap;
+ 	ControllerMultitapSega sega_multitaps[2];
++	Mouse mice[2]; /* A connected one takes the place of whatever else would be in its port. */
+ } ControllerManager_State;
+ 
+ typedef struct ControllerManager
+@@ -31,5 +33,6 @@
+ void ControllerManager_Initialise(ControllerManager *manager);
+ cc_u8f ControllerManager_Read(ControllerManager *manager, cc_u8f port_index, cc_u16f microseconds, Controller_Callback callback, const void *user_data);
+ void ControllerManager_Write(ControllerManager *manager, cc_u8f port_index, cc_u16f microseconds, cc_u8f value);
++void ControllerManager_ConnectMouse(ControllerManager *manager, cc_u8f port_index, cc_bool connected);
+ 
+ #endif /* CONTROLLER_MANAGER_H */
+--- /dev/null
++++ b/source/mouse.c
+@@ -0,0 +1,150 @@
++#include "mouse.h"
++
++#include <string.h>
++
++/* The console selects the mouse by pulling TH low, and asks for the next nybble by toggling TR.
++   The mouse puts it on the lower four lines, and then sets TL to the level of TR. In order:
++   0      TH is high: at rest
++   $B     Together with the 0, this makes up the peripheral ID 3
++   $F $F
++   Y overflow, X overflow, Y is negative, X is negative
++   Start, middle, right, left: 1 is pressed
++   X, upper nybble first: the lower eight bits of a nine-bit two's complement number
++   Y, likewise */
++#define NYBBLES 9
++
++/* How long the mouse takes to answer. This is not a measured value: programs wait for TL, however long it takes. */
++#define ANSWER_MICROSECONDS 12
++
++/* What a nine-bit number can hold. Movement beyond this is lost. */
++#define LONGEST 0xFF
++
++void Mouse_Initialise(Mouse* const mouse, const cc_bool connected)
++{
++	memset(mouse, 0, sizeof(*mouse));
++	mouse->th_bit = mouse->tr_bit = mouse->tl_bit = cc_true;
++	mouse->connected = connected;
++}
++
++static cc_s16f Mouse_Add(const cc_s16f a, const cc_s16f b)
++{
++	const cc_s16f limit = 0x2000;
++	const cc_s16f sum = a + b;
++
++	return sum > limit ? limit : sum < -limit ? -limit : sum;
++}
++
++void Mouse_Move(Mouse* const mouse, const cc_s16f x, const cc_s16f y, const cc_u8f buttons)
++{
++	mouse->current.x = Mouse_Add(mouse->current.x, x);
++	mouse->current.y = Mouse_Add(mouse->current.y, y);
++	mouse->current.buttons = buttons;
++}
++
++static cc_bool Mouse_Overflows(const cc_s16f distance)
++{
++	return distance > LONGEST || distance < -LONGEST;
++}
++
++static cc_u8f Mouse_GetByte(const cc_s16f distance)
++{
++	return (distance > LONGEST ? LONGEST : distance < -LONGEST ? -LONGEST : distance) & 0xFF;
++}
++
++static cc_u8f Mouse_GetNybble(const Mouse* const mouse)
++{
++	const Mouse_Movement* const report = &mouse->report;
++
++	switch (mouse->nybble)
++	{
++		case 1:
++			return 0xB;
++
++		case 2:
++		case 3:
++			return 0xF;
++
++		case 4:
++			return (Mouse_Overflows(report->y) << 3)
++			     | (Mouse_Overflows(report->x) << 2)
++			     | ((report->y < 0) << 1)
++			     | ((report->x < 0) << 0);
++
++		case 5:
++			return report->buttons;
++
++		case 6:
++			return Mouse_GetByte(report->x) >> 4;
++
++		case 7:
++			return Mouse_GetByte(report->x) & 0xF;
++
++		case 8:
++			return Mouse_GetByte(report->y) >> 4;
++
++		case 9:
++			return Mouse_GetByte(report->y) & 0xF;
++	}
++
++	return 0;
++}
++
++static void Mouse_DoMicroseconds(Mouse* const mouse, const cc_u16f microseconds)
++{
++	if (mouse->countdown == 0)
++		return;
++
++	if (mouse->countdown > microseconds)
++	{
++		mouse->countdown -= microseconds;
++		return;
++	}
++
++	mouse->countdown = 0;
++	mouse->tl_bit = mouse->tr_bit;
++
++	if (mouse->nybble <= NYBBLES)
++		++mouse->nybble;
++
++	/* Movement only counts as sent once all of it is on its way. A program that */
++	/* merely looks for the peripheral ID, or gives up half-way, loses nothing. */
++	if (mouse->nybble == NYBBLES)
++	{
++		mouse->current.x -= mouse->report.x;
++		mouse->current.y -= mouse->report.y;
++	}
++}
++
++cc_u8f Mouse_Read(Mouse* const mouse, const cc_u16f microseconds)
++{
++	Mouse_DoMicroseconds(mouse, microseconds);
++
++	return (mouse->th_bit << 6) | (mouse->tr_bit << 5) | (mouse->tl_bit << 4) | Mouse_GetNybble(mouse);
++}
++
++void Mouse_Write(Mouse* const mouse, const cc_u8f value, const cc_u16f microseconds)
++{
++	const cc_bool new_th_bit = (value & 0x40) != 0;
++	const cc_bool new_tr_bit = (value & 0x20) != 0;
++
++	Mouse_DoMicroseconds(mouse, microseconds);
++
++	if (new_th_bit)
++	{
++		mouse->nybble = 0;
++		mouse->countdown = 0;
++		mouse->tl_bit = cc_true;
++	}
++	else if (mouse->th_bit)
++	{
++		mouse->nybble = 1;
++		mouse->report = mouse->current;
++	}
++
++	mouse->th_bit = new_th_bit;
++	mouse->tr_bit = new_tr_bit;
++
++	/* A TR that is back before the mouse has seen it was no request. */
++	if (!new_th_bit)
++		mouse->countdown = mouse->tl_bit == new_tr_bit ? 0 : mouse->countdown != 0 ? mouse->countdown : ANSWER_MICROSECONDS;
++}
+--- /dev/null
++++ b/source/mouse.h
+@@ -0,0 +1,38 @@
++#ifndef MOUSE_H
++#define MOUSE_H
++
++#include "../libraries/clowncommon/clowncommon.h"
++
++/* Tells a frontend that can also be built against an unpatched core. */
++#define CLOWNMDEMU_MOUSE
++
++/* As the mouse sends them. */
++#define MOUSE_BUTTON_LEFT 1
++#define MOUSE_BUTTON_RIGHT 2
++#define MOUSE_BUTTON_MIDDLE 4
++#define MOUSE_BUTTON_START 8
++
++typedef struct Mouse_Movement
++{
++	/* Right and up are positive. */
++	cc_s16l x, y;
++	cc_u8l buttons;
++} Mouse_Movement;
++
++/* The Sega Mouse, also known as the Mega Mouse. */
++typedef struct Mouse
++{
++	Mouse_Movement current; /* Since the last complete report. */
++	Mouse_Movement report; /* What is being sent. */
++	cc_u8l nybble; /* 0 at rest. */
++	cc_u8l countdown; /* Microseconds until TL follows TR. */
++	cc_bool th_bit, tr_bit, tl_bit;
++	cc_bool connected;
++} Mouse;
++
++void Mouse_Initialise(Mouse *mouse, cc_bool connected);
++void Mouse_Move(Mouse *mouse, cc_s16f x, cc_s16f y, cc_u8f buttons);
++cc_u8f Mouse_Read(Mouse *mouse, cc_u16f microseconds);
++void Mouse_Write(Mouse *mouse, cc_u8f value, cc_u16f microseconds);
++
++#endif /* MOUSE_H */
+--- a/unity.c
++++ b/unity.c
+@@ -19,6 +19,7 @@
+ #include "source/io-port.c"
+ #include "source/log.c"
+ #include "source/low-pass-filter.c"
++#include "source/mouse.c"
+ #include "source/pcm.c"
+ #include "source/psg.c"
+ #include "source/sync.c"

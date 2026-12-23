@@ -1,0 +1,147 @@
+Not enabled, not finished: a trial that sizes one M5 candidate. Build it with
+python3 build.py --lab --trial lab/trials/direct-bus.patch
+
+The 68000 reads ROM below 2 MiB and reads and writes work RAM itself. Everything else still takes the callback.
+
+--- a/libraries/clown68000/source/interpreter/clown68000.c
++++ b/libraries/clown68000/source/interpreter/clown68000.c
+@@ -148,10 +148,30 @@
+ 	return address;
+ }
+ 
++static const cc_u16l* PlainMemory(const Clown68000_ReadWriteCallbacks* const callbacks, const cc_u32f word)
++{
++	if (word >= 0x700000)
++		return callbacks->ram != NULL ? &callbacks->ram[word & 0x7FFF] : NULL;
++
++	if (word < 0x100000 && callbacks->rom != NULL)
++	{
++		const cc_u32f index = (cc_u32f)callbacks->rom_banks[word >> 18] << 18 | (word & 0x3FFFF);
++
++		if (index < callbacks->rom_length)
++			return &callbacks->rom[index];
++	}
++
++	return NULL;
++}
++
+ static cc_u32f ReadByte(Stuff *stuff, cc_u32f address)
+ {
+ 	const Clown68000_ReadWriteCallbacks* const callbacks = stuff->callbacks;
+ 	const cc_bool odd = (address & 1) != 0;
++	const cc_u16l* const plain = PlainMemory(callbacks, (address / 2) & 0x7FFFFF);
++
++	if (plain != NULL)
++		return (*plain >> (odd ? 0 : 8)) & 0xFF;
+ 
+ 	return (callbacks->read_callback(callbacks->user_data, (address / 2) & 0x7FFFFF, (cc_bool)!odd, odd, stuff->cycles_done, &stuff->terminate_early) >> (odd ? 0 : 8)) & 0xFF;
+ }
+@@ -165,6 +185,13 @@
+ 	{
+ 		Group0Exception(stuff, 3, address, cc_true);
+ 		return 0;
++	}
++
++	{
++		const cc_u16l* const plain = PlainMemory(callbacks, (address / 2) & 0x7FFFFF);
++
++		if (plain != NULL)
++			return *plain;
+ 	}
+ 
+ 	return callbacks->read_callback(callbacks->user_data, (address / 2) & 0x7FFFFF, cc_true, cc_true, stuff->cycles_done, &stuff->terminate_early);
+@@ -204,6 +231,14 @@
+ 	const Clown68000_ReadWriteCallbacks* const callbacks = stuff->callbacks;
+ 	const cc_bool odd = (address & 1) != 0;
+ 	const cc_u16f byte = value & 0xFF;
++	const cc_u32f word = (address / 2) & 0x7FFFFF;
++
++	if (word >= 0x700000 && callbacks->ram != NULL)
++	{
++		cc_u16l* const plain = &callbacks->ram[word & 0x7FFF];
++		*plain = odd ? (*plain & 0xFF00) | byte : (*plain & 0xFF) | byte << 8;
++		return;
++	}
+ 
+ 	callbacks->write_callback(callbacks->user_data, (address / 2) & 0x7FFFFF, (cc_bool)!odd, odd, stuff->cycles_done, &stuff->terminate_early, byte | byte << 8);
+ }
+@@ -216,6 +251,12 @@
+ 	if ((address & 1) != 0)
+ 	{
+ 		Group0Exception(stuff, 3, address, cc_false);
++		return;
++	}
++
++	if (((address / 2) & 0x7FFFFF) >= 0x700000 && callbacks->ram != NULL)
++	{
++		callbacks->ram[(address / 2) & 0x7FFF] = value & 0xFFFF;
+ 		return;
+ 	}
+ 
+--- a/libraries/clown68000/source/interpreter/clown68000.h
++++ b/libraries/clown68000/source/interpreter/clown68000.h
+@@ -46,6 +46,11 @@
+ 	void (*write_callback)(const void *user_data, cc_u32f address, cc_bool do_high_byte, cc_bool do_low_byte, cc_u32f current_cycle, cc_bool *terminate_early, cc_u16f value);
+ 	void (*interrupt_acknowledge_callback)(const void *user_data);
+ 	const void *user_data;
++	/* Optional: memory that needs no callback. Banks are 512 KiB. */
++	cc_u16l *ram;
++	const cc_u16l *rom;
++	const cc_u8l *rom_banks;
++	cc_u32f rom_length;
+ } Clown68000_ReadWriteCallbacks;
+ 
+ void Clown68000_SetErrorCallback(void (*error_callback)(void *user_data, const char *format, va_list arg), const void *user_data);
+--- a/source/bus-main-m68k.c
++++ b/source/bus-main-m68k.c
+@@ -264,12 +264,19 @@
+ 	}
+ 	else
+ 	{
+-		Clown68000_ReadWriteCallbacks m68k_read_write_callbacks;
++		Clown68000_ReadWriteCallbacks m68k_read_write_callbacks = {0};
+ 
+ 		m68k_read_write_callbacks.read_callback = M68kReadCallback;
+ 		m68k_read_write_callbacks.write_callback = M68kWriteCallback;
+ 		m68k_read_write_callbacks.interrupt_acknowledge_callback = M68kInterruptAcknowledgeCallback;
+ 		m68k_read_write_callbacks.user_data = other_state;
++		m68k_read_write_callbacks.ram = clownmdemu->state.m68k.ram;
++		if (clownmdemu->state.cartridge_inserted)
++		{
++			m68k_read_write_callbacks.rom = clownmdemu->cartridge_buffer;
++			m68k_read_write_callbacks.rom_banks = clownmdemu->state.cartridge_bankswitch;
++			m68k_read_write_callbacks.rom_length = clownmdemu->cartridge_buffer_length;
++		}
+ 
+ 		return Clown68000_DoCycles(&clownmdemu->m68k, &m68k_read_write_callbacks, CC_DIVIDE_CEILING(total_cycles, CLOWNMDEMU_M68K_CLOCK_DIVIDER)) * CLOWNMDEMU_M68K_CLOCK_DIVIDER;
+ 	}
+@@ -1153,7 +1160,7 @@
+ 						case (0xA12000 - 0xA12000) / 2:
+ 						{
+ 							/* RESET, HALT */
+-							Clown68000_ReadWriteCallbacks m68k_read_write_callbacks;
++							Clown68000_ReadWriteCallbacks m68k_read_write_callbacks = {0};
+ 
+ 							const cc_bool interrupt = (high_byte & (1 << 0)) != 0;
+ 							const cc_bool bus_request = (low_byte & (1 << 1)) != 0;
+--- a/source/bus-sub-m68k.c
++++ b/source/bus-sub-m68k.c
+@@ -418,7 +418,7 @@
+ 	CPUCallbackUserData* const other_state = (CPUCallbackUserData*)user_data;
+ 	ClownMDEmu* const clownmdemu = other_state->clownmdemu;
+ 
+-	Clown68000_ReadWriteCallbacks m68k_read_write_callbacks;
++	Clown68000_ReadWriteCallbacks m68k_read_write_callbacks = {0};
+ 
+ 	m68k_read_write_callbacks.read_callback = MCDM68kReadCallback;
+ 	m68k_read_write_callbacks.write_callback = MCDM68kWriteCallback;
+--- a/source/clownmdemu.c
++++ b/source/clownmdemu.c
+@@ -552,6 +552,7 @@
+ 
+ 	callback_user_data.clownmdemu = clownmdemu;
+ 
++	memset(&m68k_read_write_callbacks, 0, sizeof m68k_read_write_callbacks);
+ 	m68k_read_write_callbacks.user_data = &callback_user_data;
+ 
+ 	m68k_read_write_callbacks.read_callback = M68kReadCallback;

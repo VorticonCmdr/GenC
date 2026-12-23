@@ -1,0 +1,202 @@
+The hooks of lab/instrument.h for the sources of the oracle: the pristine core plus COMPAT.
+It changes with a new core version, or when a COMPAT patch touches the lines around a hook.
+diff -ru a/libraries/clown68000/source/interpreter/clown68000.c b/libraries/clown68000/source/interpreter/clown68000.c
+--- a/libraries/clown68000/source/interpreter/clown68000.c
++++ b/libraries/clown68000/source/interpreter/clown68000.c
+@@ -321,6 +321,7 @@
+ 
+ static void Group1Or2Exception(Stuff *stuff, cc_u16f vector_offset)
+ {
++	LAB(ABORTS);
+ 	stuff->exception.vector_offset = vector_offset;
+ 	clown68000_longjmp(stuff->exception.context, 2);
+ }
+@@ -349,6 +350,7 @@
+ 		WriteWord(stuff, state->address_registers[7], (state->instruction_register & 0xFFE0) | (is_a_read << 4) | 0xE);
+ 	}
+ 
++	LAB(ABORTS);
+ 	clown68000_longjmp(stuff->exception.context, 1);
+ }
+ 
+@@ -2416,6 +2418,7 @@
+ {
+ 	Stuff stuff;
+ 
++	LAB(M68K_ENTRIES);
+ 	if (state->halted)
+ 		return cycles_to_do;
+ 
+@@ -2459,6 +2462,7 @@
+ 		if (!state->stopped)
+ 		{
+ 			/* Process next instruction. */
++			LAB(M68K_INSTRUCTIONS);
+ 
+ 			/* Figure out which instruction this is. */
+ 			const Instruction instruction = DecodeOpcode(&stuff.opcode, ReadWord(&stuff, state->program_counter));
+diff -ru a/source/bus-common.c b/source/bus-common.c
+--- a/source/bus-common.c
++++ b/source/bus-common.c
+@@ -123,6 +123,8 @@
+ 
+ static void FMCallbackWrapper(ClownMDEmu* const clownmdemu, cc_s16l* const sample_buffer, const size_t total_frames)
+ {
++	LAB(FM_BATCHES);
++	LAB_ADD(FM_FRAMES, total_frames);
+ 	FM_OutputSamples(&clownmdemu->fm, sample_buffer, total_frames);
+ 
+ 	/* https://www.meme.net.au/butterworth.html
+@@ -132,7 +134,7 @@
+ 	   which is implemented as an RC filter with a 10K resistor and a 5600pf capacitor.
+ 	   2842 = 1 / (2 * pi * (10 * (10 ^ 3)) * (5600 * (10 ^ -12))) */
+ 	/* TODO: PAL frequency. */
+-	if (!clownmdemu->configuration.low_pass_filter_disabled)
++	if (!LAB_SKIP_FILTER && !clownmdemu->configuration.low_pass_filter_disabled)
+ 		LowPassFilter_FirstOrder_Apply(clownmdemu->state.low_pass_filters.fm, CC_COUNT_OF(clownmdemu->state.low_pass_filters.fm), sample_buffer, total_frames, LOW_PASS_FILTER_COMPUTE_MAGIC_FIRST_ORDER(6.910, 4.910));
+ }
+ 
+@@ -145,11 +147,14 @@
+ 
+ cc_u8f SyncFM(CPUCallbackUserData* const other_state, const CycleMegaDrive target_cycle)
+ {
++	LAB(FM_SYNCS);
+ 	return FM_Update(&other_state->clownmdemu->fm, SyncCommon(&other_state->sync.fm, target_cycle.cycle, CLOWNMDEMU_M68K_CLOCK_DIVIDER), GenerateFMAudio, other_state);
+ }
+ 
+ static void GeneratePSGAudio(ClownMDEmu* const clownmdemu, cc_s16l* const sample_buffer, const size_t total_frames)
+ {
++	LAB(PSG_BATCHES);
++	LAB_ADD(PSG_SAMPLES, total_frames);
+ 	PSG_Update(&clownmdemu->psg, sample_buffer, total_frames);
+ 
+ 	/* https://www.meme.net.au/butterworth.html
+@@ -159,7 +164,7 @@
+ 	   which is implemented as an RC filter with a 10K resistor and a 5600pf capacitor.
+ 	   2842 = 1 / (2 * pi * (10 * (10 ^ 3)) * (5600 * (10 ^ -12))) */
+ 	/* TODO: PAL frequency. */
+-	if (!clownmdemu->configuration.low_pass_filter_disabled)
++	if (!LAB_SKIP_FILTER && !clownmdemu->configuration.low_pass_filter_disabled)
+ 		LowPassFilter_FirstOrder_Apply(clownmdemu->state.low_pass_filters.psg, CC_COUNT_OF(clownmdemu->state.low_pass_filters.psg), sample_buffer, total_frames, LOW_PASS_FILTER_COMPUTE_MAGIC_FIRST_ORDER(26.044, 24.044));
+ }
+ 
+@@ -181,7 +186,7 @@
+ 	   32552Hz is the RF5C164's sample rate.
+ 	   7973Hz is the cut-off frequency of a Mega CD's PCM low-pass filter. */
+ 	/* TODO: Verify this against the Mega CD's schematic. */
+-	if (!clownmdemu->configuration.low_pass_filter_disabled)
++	if (!LAB_SKIP_FILTER && !clownmdemu->configuration.low_pass_filter_disabled)
+ 		LowPassFilter_SecondOrder_Apply(clownmdemu->state.low_pass_filters.pcm, CC_COUNT_OF(clownmdemu->state.low_pass_filters.pcm), sample_buffer, total_frames, LOW_PASS_FILTER_COMPUTE_MAGIC_SECOND_ORDER(3.526, 0.132, 0.606));
+ }
+ 
+diff -ru a/source/bus-main-m68k.c b/source/bus-main-m68k.c
+--- a/source/bus-main-m68k.c
++++ b/source/bus-main-m68k.c
+@@ -295,6 +295,7 @@
+ 
+ void SyncM68k(ClownMDEmu* const clownmdemu, CPUCallbackUserData* const other_state, const CycleMegaDrive target_cycle)
+ {
++	LAB(M68K_SYNCS);
+ 	Sync_Update(&clownmdemu->state.sync.m68k, &other_state->sync.m68k, target_cycle.cycle, SyncM68kCallback, other_state);
+ }
+ 
+@@ -422,6 +423,7 @@
+ 	cc_u16f value = 0;
+ 
+ 	callback_user_data->m68k_terminate_early = terminate_early;
++	LAB_BUS(is_vdp_dma ? DMA_READS : terminate_early == NULL ? Z80_WINDOW_READS : READS, address);
+ 
+ 	switch (address / 0x200000)
+ 	{
+@@ -896,6 +898,7 @@
+ 		mask |= 0x00FF;
+ 
+ 	callback_user_data->m68k_terminate_early = terminate_early;
++	LAB_BUS(terminate_early == NULL ? Z80_WINDOW_WRITES : WRITES, address);
+ 
+ 	switch (address / 0x200000)
+ 	{
+diff -ru a/source/bus-z80.c b/source/bus-z80.c
+--- a/source/bus-z80.c
++++ b/source/bus-z80.c
+@@ -11,6 +11,7 @@
+ 
+ static cc_u16f SyncZ80Callback(ClownMDEmu* const clownmdemu, void* const user_data)
+ {
++	LAB(Z80_INSTRUCTIONS);
+ 	return CLOWNMDEMU_Z80_CLOCK_DIVIDER * ClownZ80_DoInstruction(&clownmdemu->z80, (const ClownZ80_ReadAndWriteCallbacks*)user_data);
+ }
+ 
+@@ -36,6 +37,7 @@
+ 	z80_read_write_callbacks.log = Z80LogCallback;
+ 	z80_read_write_callbacks.user_data = other_state;
+ 
++	LAB(Z80_SYNCS);
+ 	SyncCPUCommon(clownmdemu, &other_state->sync.z80, target_cycle.cycle, z80_not_running, SyncZ80Callback, &z80_read_write_callbacks);
+ }
+ 
+@@ -103,6 +105,7 @@
+ 
+ cc_u16f Z80ReadCallback(void* const user_data, const cc_u16f address)
+ {
++	LAB(Z80_READS);
+ 	CPUCallbackUserData* const callback_user_data = (CPUCallbackUserData*)user_data;
+ 
+ 	return Z80ReadCallbackWithCycle(user_data, address, MakeCycleMegaDrive(callback_user_data->sync.z80.current_cycle));
+@@ -195,6 +198,7 @@
+ 
+ void Z80WriteCallback(void* const user_data, const cc_u16f address, const cc_u16f value)
+ {
++	LAB(Z80_WRITES);
+ 	CPUCallbackUserData* const callback_user_data = (CPUCallbackUserData*)user_data;
+ 
+ 	Z80WriteCallbackWithCycle(user_data, address, value, MakeCycleMegaDrive(callback_user_data->sync.z80.current_cycle));
+diff -ru a/source/fm.c b/source/fm.c
+--- a/source/fm.c
++++ b/source/fm.c
+@@ -501,7 +501,8 @@
+ 	{
+ 		cc_u8f channel_index, timer_index;
+ 
+-		if (FM_LFO_Advance(&state->lfo))
++		/* The timers below are visible to the game, so they always run. */
++		if (!LAB_SKIP_FM && FM_LFO_Advance(&state->lfo))
+ 		{
+ 			FM_ChannelMetadata *channel;
+ 
+@@ -509,7 +510,7 @@
+ 				FM_Channel_SetPhaseModulation(&channel->state, state->lfo.phase_modulation);
+ 		}
+ 
+-		for (channel_index = 0; channel_index < CC_COUNT_OF(state->channels); ++channel_index)
++		for (channel_index = 0; !LAB_SKIP_FM && channel_index < CC_COUNT_OF(state->channels); ++channel_index)
+ 		{
+ 			FM_ChannelMetadata* const channel_metadata = &state->channels[channel_index];
+ 			FM_Channel* const channel = &state->channels[channel_index].state;
+diff -ru a/source/psg.c b/source/psg.c
+--- a/source/psg.c
++++ b/source/psg.c
+@@ -153,6 +153,9 @@
+ 	size_t j;
+ 	cc_s16l *sample_buffer_pointer;
+ 
++	if (LAB_SKIP_PSG)
++		return;
++
+ 	/* Do the tone channels. */
+ 	for (i = 0; i < CC_COUNT_OF(psg->state.tones); ++i)
+ 	{
+diff -ru a/source/vdp.c b/source/vdp.c
+--- a/source/vdp.c
++++ b/source/vdp.c
+@@ -871,6 +871,10 @@
+ 
+ 	assert(scanline < VDP_MAX_SCANLINES);
+ 
++	/* Nothing a game can read depends on what is drawn here. */
++	if (LAB_SKIP_VIDEO)
++		return;
++
+ 	UpdateSpriteCache(vdp);
+ 
+ 	/* Clear the scanline buffer, so that the sprite blitter

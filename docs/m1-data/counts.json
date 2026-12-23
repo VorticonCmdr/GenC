@@ -1,0 +1,358 @@
+{
+ "stage": {
+  "frames": 600,
+  "longjmpsInAll": 0,
+  "framesWithLongjmp": 0,
+  "peakEntries": 487,
+  "longjmps": 0,
+  "m68kSyncs": 487,
+  "m68kEntries": 482.4,
+  "m68kInstructions": 8122.2,
+  "z80Syncs": 10.9,
+  "z80Instructions": 5584.1,
+  "z80Reads": 14874.7,
+  "z80Writes": 145.7,
+  "fmSyncs": 70.7,
+  "fmBatches": 59.7,
+  "fmFrames": 888.7,
+  "psgBatches": 6,
+  "psgSamples": 3732,
+  "reads": {
+   "rom": 12125.4,
+   "io": 17.9,
+   "vdp": 2,
+   "ram": 832,
+   "all": 12977
+  },
+  "writes": {
+   "rom": 414.5,
+   "io": 22.4,
+   "vdp": 107.5,
+   "ram": 1159.2,
+   "all": 1704
+  },
+  "dmaReads": {
+   "rom": 1.8,
+   "ram": 674.3,
+   "all": 676
+  },
+  "z80WindowReads": {
+   "rom": 63.4,
+   "all": 63
+  },
+  "z80WindowWrites": {
+   "vdp": 5,
+   "all": 5
+  }
+ },
+ "stage-pal": {
+  "frames": 300,
+  "longjmpsInAll": 0,
+  "framesWithLongjmp": 0,
+  "peakEntries": 553,
+  "longjmps": 0,
+  "m68kSyncs": 552.9,
+  "m68kEntries": 547.1,
+  "m68kInstructions": 9372.2,
+  "z80Syncs": 10.9,
+  "z80Instructions": 6574.4,
+  "z80Reads": 17601.1,
+  "z80Writes": 144.8,
+  "fmSyncs": 70.4,
+  "fmBatches": 59.4,
+  "fmFrames": 1055.6,
+  "psgBatches": 5.9,
+  "psgSamples": 4433,
+  "reads": {
+   "rom": 13860.9,
+   "io": 17.8,
+   "vdp": 2,
+   "ram": 904,
+   "all": 14785
+  },
+  "writes": {
+   "rom": 578,
+   "io": 23.7,
+   "vdp": 116.3,
+   "ram": 1227.7,
+   "all": 1946
+  },
+  "dmaReads": {
+   "rom": 3.6,
+   "ram": 670.9,
+   "all": 675
+  },
+  "z80WindowReads": {
+   "rom": 62.9,
+   "all": 63
+  },
+  "z80WindowWrites": {
+   "vdp": 4.9,
+   "all": 5
+  }
+ },
+ "stage-interlace": {
+  "frames": 300,
+  "longjmpsInAll": 0,
+  "framesWithLongjmp": 0,
+  "peakEntries": 487,
+  "longjmps": 0,
+  "m68kSyncs": 487,
+  "m68kEntries": 482,
+  "m68kInstructions": 8111.9,
+  "z80Syncs": 10.9,
+  "z80Instructions": 5529.1,
+  "z80Reads": 14728.1,
+  "z80Writes": 144.3,
+  "fmSyncs": 70.2,
+  "fmBatches": 59.2,
+  "fmFrames": 888.7,
+  "psgBatches": 5.9,
+  "psgSamples": 3732,
+  "reads": {
+   "rom": 12105.9,
+   "io": 17.7,
+   "vdp": 2,
+   "ram": 887,
+   "all": 13013
+  },
+  "writes": {
+   "rom": 399.6,
+   "io": 23.6,
+   "vdp": 110,
+   "ram": 1211.6,
+   "all": 1745
+  },
+  "dmaReads": {
+   "rom": 3.6,
+   "ram": 668.7,
+   "all": 672
+  },
+  "z80WindowReads": {
+   "rom": 62.7,
+   "all": 63
+  },
+  "z80WindowWrites": {
+   "vdp": 4.9,
+   "all": 5
+  }
+ },
+ "faults": {
+  "frames": 300,
+  "longjmpsInAll": 2506,
+  "framesWithLongjmp": 240,
+  "peakEntries": 487,
+  "longjmps": 8.4,
+  "m68kSyncs": 487,
+  "m68kEntries": 487,
+  "m68kInstructions": 735.3,
+  "z80Syncs": 3,
+  "z80Instructions": 0,
+  "z80Reads": 0,
+  "z80Writes": 0,
+  "fmSyncs": 1,
+  "fmBatches": 1,
+  "fmFrames": 888.7,
+  "psgBatches": 2.4,
+  "psgSamples": 3732,
+  "reads": {
+   "rom": 1067.9,
+   "io": 0.8,
+   "ram": 330.1,
+   "all": 1399
+  },
+  "writes": {
+   "io": 0.8,
+   "vdp": 4,
+   "ram": 380,
+   "all": 385
+  },
+  "dmaReads": {
+   "all": 0
+  },
+  "z80WindowReads": {
+   "all": 0
+  },
+  "z80WindowWrites": {
+   "all": 0
+  }
+ },
+ "combat-cars": {
+  "frames": 8770,
+  "longjmpsInAll": 0,
+  "framesWithLongjmp": 0,
+  "peakEntries": 488,
+  "longjmps": 0,
+  "m68kSyncs": 487,
+  "m68kEntries": 484.9,
+  "m68kInstructions": 12036.2,
+  "z80Syncs": 11.5,
+  "z80Instructions": 6602.1,
+  "z80Reads": 13627.6,
+  "z80Writes": 337.5,
+  "fmSyncs": 656.5,
+  "fmBatches": 328.5,
+  "fmFrames": 888.7,
+  "psgBatches": 1,
+  "psgSamples": 3732,
+  "reads": {
+   "rom": 15627.2,
+   "io": 14.5,
+   "vdp": 321.2,
+   "ram": 2060.1,
+   "all": 18023
+  },
+  "writes": {
+   "io": 23.2,
+   "vdp": 133.7,
+   "ram": 1294.7,
+   "all": 1452
+  },
+  "dmaReads": {
+   "rom": 27.1,
+   "ram": 386.9,
+   "all": 414
+  },
+  "z80WindowReads": {
+   "rom": 155.6,
+   "all": 156
+  },
+  "z80WindowWrites": {
+   "all": 0
+  }
+ },
+ "lemmings": {
+  "frames": 5556,
+  "longjmpsInAll": 0,
+  "framesWithLongjmp": 0,
+  "peakEntries": 487,
+  "longjmps": 0,
+  "m68kSyncs": 487,
+  "m68kEntries": 453.1,
+  "m68kInstructions": 7466.5,
+  "z80Syncs": 19,
+  "z80Instructions": 5575.5,
+  "z80Reads": 12343.1,
+  "z80Writes": 794,
+  "fmSyncs": 1012.3,
+  "fmBatches": 498.3,
+  "fmFrames": 888.7,
+  "psgBatches": 7.7,
+  "psgSamples": 3732,
+  "reads": {
+   "rom": 15204.2,
+   "io": 9.3,
+   "vdp": 2.5,
+   "ram": 4611.4,
+   "all": 19827
+  },
+  "writes": {
+   "io": 14.7,
+   "vdp": 75,
+   "ram": 4440.6,
+   "all": 4530
+  },
+  "dmaReads": {
+   "rom": 100.9,
+   "ram": 2055.6,
+   "all": 2157
+  },
+  "z80WindowReads": {
+   "rom": 13.9,
+   "all": 14
+  },
+  "z80WindowWrites": {
+   "vdp": 6.7,
+   "all": 7
+  }
+ },
+ "outrun": {
+  "frames": 5100,
+  "longjmpsInAll": 0,
+  "framesWithLongjmp": 0,
+  "peakEntries": 488,
+  "longjmps": 0,
+  "m68kSyncs": 487,
+  "m68kEntries": 482,
+  "m68kInstructions": 10413.7,
+  "z80Syncs": 7.5,
+  "z80Instructions": 6232.5,
+  "z80Reads": 12793.1,
+  "z80Writes": 744.7,
+  "fmSyncs": 452.4,
+  "fmBatches": 315,
+  "fmFrames": 888.7,
+  "psgBatches": 7.4,
+  "psgSamples": 3732,
+  "reads": {
+   "rom": 15497.3,
+   "io": 2.3,
+   "vdp": 185.8,
+   "ram": 6904,
+   "all": 22589
+  },
+  "writes": {
+   "io": 6,
+   "vdp": 791.8,
+   "ram": 2216.7,
+   "all": 3014
+  },
+  "dmaReads": {
+   "rom": 259.3,
+   "ram": 317.1,
+   "all": 576
+  },
+  "z80WindowReads": {
+   "rom": 109.8,
+   "all": 110
+  },
+  "z80WindowWrites": {
+   "vdp": 6.4,
+   "all": 6
+  }
+ },
+ "quackshot": {
+  "frames": 600,
+  "longjmpsInAll": 1,
+  "framesWithLongjmp": 1,
+  "peakEntries": 487,
+  "longjmps": 0,
+  "m68kSyncs": 487,
+  "m68kEntries": 487,
+  "m68kInstructions": 19561.5,
+  "z80Syncs": 3,
+  "z80Instructions": 9915.3,
+  "z80Reads": 16538.1,
+  "z80Writes": 9.4,
+  "fmSyncs": 1,
+  "fmBatches": 1,
+  "fmFrames": 888.7,
+  "psgBatches": 1,
+  "psgSamples": 3732,
+  "reads": {
+   "rom": 16829.3,
+   "rom2": 1747.6,
+   "high": 1747.6,
+   "high2": 1747.6,
+   "none": 1747.6,
+   "io": 58.3,
+   "ram": 0.1,
+   "all": 23878
+  },
+  "writes": {
+   "io": 0.1,
+   "vdp": 0.2,
+   "ram": 54.6,
+   "all": 55
+  },
+  "dmaReads": {
+   "all": 0
+  },
+  "z80WindowReads": {
+   "all": 0
+  },
+  "z80WindowWrites": {
+   "all": 0
+  }
+ }
+}

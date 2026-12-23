@@ -1,0 +1,66 @@
+name: Publish GenC to GitHub Pages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - name: Install WASI SDK 30
+        working-directory: ${{ runner.temp }}
+        run: |
+          curl --fail --location --retry 3 --output sdk.tar.gz \
+            https://github.com/WebAssembly/wasi-sdk/releases/download/wasi-sdk-30/wasi-sdk-30.0-x86_64-linux.tar.gz
+          echo '0507679dff16814b74516cd969a9b16d2ced1347388024bc7966264648c78bfb  sdk.tar.gz' | sha256sum --check
+          mkdir wasi-sdk
+          tar -xzf sdk.tar.gz --strip-components=1 -C wasi-sdk
+          echo "WASI_SDK_PATH=$PWD/wasi-sdk" >> "$GITHUB_ENV"
+      - name: Build and test the player
+        env:
+          # The AGPL asks a network service to offer its exact source.
+          GENC_SOURCE: "Source: ${{ github.server_url }}/${{ github.repository }}/tree/${{ github.sha }}"
+        run: |
+          npm run m1:build
+          npm test
+          # First that Wasm matches the native oracle on this host, then that
+          # the shipped build matches the oracle, then that the intended
+          # changes to the core touch only the cases they name.
+          npm run m1:check -- --platform
+          npm run m1:check
+          npm run m1:compat
+          npm run m1:cpu:fuzz
+          npm run m1:vdp:fuzz
+      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        with:
+          path: build/site
+
+  deploy:
+    needs: build
+    # A private repository is built and tested, not published.
+    if: ${{ !github.event.repository.private }}
+    runs-on: ubuntu-24.04
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

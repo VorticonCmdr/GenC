@@ -1,0 +1,280 @@
+ILLEGAL, supervisor
+  ran 34 of 1: pc 4080 sr 2704 ssp 7ffa usp 9000
+    r1000 w7ffe=1000 w7ffc=0 w7ffa=2704 r10 r12
+  manual: agrees
+ILLEGAL, user
+  ran 34 of 1: pc 4080 sr 2004 ssp 7ffa usp 9000
+    r1000 w7ffe=1000 w7ffc=0 w7ffa=4 r10 r12
+  manual: agrees
+ILLEGAL, trace bit set
+  ran 34 of 1: pc 4080 sr 2000 ssp 7ffa usp 9000
+    r1000 w7ffe=1000 w7ffc=0 w7ffa=a000 r10 r12
+  manual: agrees
+undefined opcode 4e7b (MOVEC on later parts)
+  ran 34 of 1: pc 4080 sr 2700 ssp 7ffa usp 9000
+    r1000 w7ffe=1000 w7ffc=0 w7ffa=2700 r10 r12
+  manual: agrees
+undefined opcode 4e74 (RTD on later parts)
+  ran 132 of 1: pc 1002 sr 2700 ssp 8000 usp 9000
+    r1000
+  manual: differs
+undefined opcode 7100
+  ran 4 of 1: pc 1002 sr 2704 ssp 8000 usp 9000
+    r1000
+  manual: differs
+undefined opcode 1008 (MOVE.B A0,D0)
+  ran 4 of 1: pc 1002 sr 2704 ssp 8000 usp 9000
+    r1000
+  manual: differs
+DIVU D0,D1 by zero
+  ran 34 of 1: pc 40a0 sr 2700 ssp 7ffa usp 9000
+    r1000 w7ffe=1002 w7ffc=0 w7ffa=2700 r14 r16
+  manual: agrees
+DIVS D0,D1 by zero
+  ran 34 of 1: pc 40a0 sr 2700 ssp 7ffa usp 9000
+    r1000 w7ffe=1002 w7ffc=0 w7ffa=2700 r14 r16
+  manual: agrees
+DIVU #0,D1, user
+  ran 38 of 1: pc 40a0 sr 2000 ssp 7ffa usp 9000
+    r1000 r1002 w7ffe=1004 w7ffc=0 w7ffa=0 r14 r16
+  manual: agrees
+DIVU (A0)+,D1 by zero keeps the increment and D1
+  ran 38 of 1: pc 40a0 sr 2700 ssp 7ffa usp 9000
+    r1000 ra000 w7ffe=1002 w7ffc=0 w7ffa=2700 r14 r16
+  manual: agrees
+privileged RESET in user mode, then the handler returns past it
+  ran 34 of 1: pc 4100 sr 2000 ssp 7ffa usp 9000
+    r1000 w7ffe=1000 w7ffc=0 w7ffa=0 r20 r22
+  ran 24 of 1: pc 4104 sr 2000 ssp 7ffa usp 9000
+    r4100 r4102 r7ffc r7ffe w7ffc=0 w7ffe=1002
+  ran 20 of 1: pc 1002 sr 0000 ssp 8000 usp 9000
+    r4104 r7ffa r7ffc r7ffe
+  manual: agrees
+fetch from an odd program counter
+  ran 34 of 1: pc 4060 sr 2700 ssp 7ff2 usp 9000
+    w7ffe=1001 w7ffc=0 w7ffa=2700 rc re w7ff8=0 w7ff6=1001 w7ff4=0 w7ff2=1e
+  manual: agrees
+TRAP through an odd vector, then one more instruction
+  ran 34 of 1: pc 4401 sr 2700 ssp 7ffa usp 9000
+    r1000 w7ffe=1002 w7ffc=0 w7ffa=2700 r80 r82
+  ran 34 of 1: pc 4060 sr 2700 ssp 7fec usp 9000
+    w7ff8=4401 w7ff6=0 w7ff4=2700 rc re w7ff2=4e40 w7ff0=4401 w7fee=0 w7fec=4e5e
+  manual: agrees
+odd address error vector, 200 cycles
+  ran 208 of 200: pc 4061 sr 2700 ssp 7fac usp 9000
+    r1000 w7ffe=1002 w7ffc=0 w7ffa=2700 rc re w7ff8=3011 w7ff6=a101 w7ff4=0 w7ff2=301e w7ff0=4061 w7fee=0 w7fec=2700 rc re w7fea=3011 w7fe8=4061 w7fe6=0 w7fe4=301e w7fe2=4061 w7fe0=0 w7fde=2700 rc re w7fdc=3011 w7fda=4061 w7fd8=0 w7fd6=301e w7fd4=4061 w7fd2=0 w7fd0=2700 rc re w7fce=3011 w7fcc=4061 w7fca=0 w7fc8=301e w7fc6=4061 w7fc4=0 w7fc2=2700 rc re w7fc0=3011 w7fbe=4061 w7fbc=0 w7fba=301e w7fb8=4061 w7fb6=0 w7fb4=2700 rc re w7fb2=3011 w7fb0=4061 w7fae=0 w7fac=301e
+odd supervisor stack: MOVE.W (A1),D0 at an odd address
+  ran 8 of 1: pc 1002 sr 2700 ssp 8001 usp 9000 halted
+    r1000
+  manual: agrees
+  ran 20 of 20: pc 1002 sr 2700 ssp 8001 usp 9000 halted
+   
+odd supervisor stack: ILLEGAL
+  ran 4 of 1: pc 1000 sr 2700 ssp 7ffd usp 9000 halted
+    r1000
+  manual: agrees
+  ran 20 of 20: pc 1000 sr 2700 ssp 7ffd usp 9000 halted
+   
+odd supervisor stack: ILLEGAL from user mode
+  ran 4 of 1: pc 1000 sr 2000 ssp 7ffd usp 9000 halted
+    r1000
+  manual: agrees
+  ran 20 of 20: pc 1000 sr 2000 ssp 7ffd usp 9000 halted
+   
+odd supervisor stack: RESET from user mode
+  ran 4 of 1: pc 1000 sr 2000 ssp 7ffd usp 9000 halted
+    r1000
+  manual: agrees
+  ran 20 of 20: pc 1000 sr 2000 ssp 7ffd usp 9000 halted
+   
+odd supervisor stack: TRAP
+  ran 4 of 1: pc 1002 sr 2700 ssp 7ffd usp 9000 halted
+    r1000
+  manual: agrees
+  ran 20 of 20: pc 1002 sr 2700 ssp 7ffd usp 9000 halted
+   
+odd supervisor stack: TRAPV
+  ran 4 of 1: pc 1002 sr 2702 ssp 7ffd usp 9000 halted
+    r1000
+  manual: agrees
+  ran 20 of 20: pc 1002 sr 2702 ssp 7ffd usp 9000 halted
+   
+odd supervisor stack: DIVU by zero
+  ran 4 of 1: pc 1002 sr 2700 ssp 7ffd usp 9000 halted
+    r1000
+  manual: agrees
+  ran 20 of 20: pc 1002 sr 2700 ssp 7ffd usp 9000 halted
+   
+odd supervisor stack: CHK out of bounds
+  ran 4 of 1: pc 1002 sr 2700 ssp 7ffd usp 9000 halted
+    r1000
+  manual: agrees
+  ran 20 of 20: pc 1002 sr 2700 ssp 7ffd usp 9000 halted
+   
+double fault inside a longer run: nothing may execute after the halt
+  ran 60 of 60: pc 1000 sr 2700 ssp 7fc5 usp 9000 halted
+    r1000 r1000 r1000 r1000 r1000 r1000 r1000 r1000 r1000 r1000 r1000 r1000 r1000 r1000 r1000
+  manual: differs
+80 cycles with handler code: MOVE.W (A1),D0 at an odd address
+  ran 82 of 80: pc 4076 sr 2000 ssp 7ff2 usp 9000
+    r1000 w7ffe=1002 w7ffc=0 w7ffa=2000 rc re w7ff8=3011 w7ff6=a101 w7ff4=0 w7ff2=301e r4060 r4062 r4064 r4066 r4068 r406a r406c r406e r4070 r4072 r4074
+the same with a level 4 interrupt pending
+  ran 86 of 80: pc 4380 sr 2400 ssp 7fec usp 9000
+    r1000 w7ffe=1002 w7ffc=0 w7ffa=2000 rc re w7ff8=3011 w7ff6=a101 w7ff4=0 w7ff2=301e r4060 w7ff0=4062 w7fee=0 w7fec=2000 r70 r72
+the same with the bus asking to stop at every access
+  ran 38 of 80: pc 4060 sr 2000 ssp 7ff2 usp 9000
+    r1000 w7ffe=1002 w7ffc=0 w7ffa=2000 rc re w7ff8=3011 w7ff6=a101 w7ff4=0 w7ff2=301e
+  ran 4 of 80: pc 4062 sr 2000 ssp 7ff2 usp 9000
+    r4060
+80 cycles with handler code: ILLEGAL
+  ran 82 of 80: pc 4098 sr 2000 ssp 7ffa usp 9000
+    r1000 w7ffe=1000 w7ffc=0 w7ffa=2000 r10 r12 r4080 r4082 r4084 r4086 r4088 r408a r408c r408e r4090 r4092 r4094 r4096
+the same with a level 4 interrupt pending
+  ran 82 of 80: pc 4380 sr 2400 ssp 7ff4 usp 9000
+    r1000 w7ffe=1000 w7ffc=0 w7ffa=2000 r10 r12 r4080 w7ff8=4082 w7ff6=0 w7ff4=2000 r70 r72
+the same with the bus asking to stop at every access
+  ran 34 of 80: pc 4080 sr 2000 ssp 7ffa usp 9000
+    r1000 w7ffe=1000 w7ffc=0 w7ffa=2000 r10 r12
+  ran 4 of 80: pc 4082 sr 2000 ssp 7ffa usp 9000
+    r4080
+80 cycles with handler code: line A
+  ran 82 of 80: pc 4158 sr 2000 ssp 7ffa usp 9000
+    r1000 w7ffe=1000 w7ffc=0 w7ffa=2000 r28 r2a r4140 r4142 r4144 r4146 r4148 r414a r414c r414e r4150 r4152 r4154 r4156
+the same with a level 4 interrupt pending
+  ran 82 of 80: pc 4380 sr 2400 ssp 7ff4 usp 9000
+    r1000 w7ffe=1000 w7ffc=0 w7ffa=2000 r28 r2a r4140 w7ff8=4142 w7ff6=0 w7ff4=2000 r70 r72
+the same with the bus asking to stop at every access
+  ran 34 of 80: pc 4140 sr 2000 ssp 7ffa usp 9000
+    r1000 w7ffe=1000 w7ffc=0 w7ffa=2000 r28 r2a
+  ran 4 of 80: pc 4142 sr 2000 ssp 7ffa usp 9000
+    r4140
+80 cycles with handler code: line F
+  ran 82 of 80: pc 4178 sr 2000 ssp 7ffa usp 9000
+    r1000 w7ffe=1000 w7ffc=0 w7ffa=2000 r2c r2e r4160 r4162 r4164 r4166 r4168 r416a r416c r416e r4170 r4172 r4174 r4176
+the same with a level 4 interrupt pending
+  ran 82 of 80: pc 4380 sr 2400 ssp 7ff4 usp 9000
+    r1000 w7ffe=1000 w7ffc=0 w7ffa=2000 r2c r2e r4160 w7ff8=4162 w7ff6=0 w7ff4=2000 r70 r72
+the same with the bus asking to stop at every access
+  ran 34 of 80: pc 4160 sr 2000 ssp 7ffa usp 9000
+    r1000 w7ffe=1000 w7ffc=0 w7ffa=2000 r2c r2e
+  ran 4 of 80: pc 4162 sr 2000 ssp 7ffa usp 9000
+    r4160
+80 cycles with handler code: JMP to an odd address
+  ran 82 of 80: pc 4076 sr 2000 ssp 7ff2 usp 9000
+    r1000 w7ffe=a101 w7ffc=0 w7ffa=2000 rc re w7ff8=4ed1 w7ff6=a101 w7ff4=0 w7ff2=4ede r4060 r4062 r4064 r4066 r4068 r406a r406c r406e r4070 r4072 r4074
+the same with a level 4 interrupt pending
+  ran 86 of 80: pc 4380 sr 2400 ssp 7fec usp 9000
+    r1000 w7ffe=a101 w7ffc=0 w7ffa=2000 rc re w7ff8=4ed1 w7ff6=a101 w7ff4=0 w7ff2=4ede r4060 w7ff0=4062 w7fee=0 w7fec=2000 r70 r72
+the same with the bus asking to stop at every access
+  ran 38 of 80: pc 4060 sr 2000 ssp 7ff2 usp 9000
+    r1000 w7ffe=a101 w7ffc=0 w7ffa=2000 rc re w7ff8=4ed1 w7ff6=a101 w7ff4=0 w7ff2=4ede
+  ran 4 of 80: pc 4062 sr 2000 ssp 7ff2 usp 9000
+    r4060
+80 cycles with handler code: TRAP
+  ran 82 of 80: pc 4418 sr 2000 ssp 7ffa usp 9000
+    r1000 w7ffe=1002 w7ffc=0 w7ffa=2000 r80 r82 r4400 r4402 r4404 r4406 r4408 r440a r440c r440e r4410 r4412 r4414 r4416
+the same with a level 4 interrupt pending
+  ran 82 of 80: pc 4382 sr 2400 ssp 7ff4 usp 9000
+    r1000 w7ffe=1002 w7ffc=0 w7ffa=2000 r80 r82 w7ff8=4400 w7ff6=0 w7ff4=2000 r70 r72 r4380
+the same with the bus asking to stop at every access
+  ran 34 of 80: pc 4400 sr 2000 ssp 7ffa usp 9000
+    r1000 w7ffe=1002 w7ffc=0 w7ffa=2000 r80 r82
+  ran 4 of 80: pc 4402 sr 2000 ssp 7ffa usp 9000
+    r4400
+80 cycles with handler code: DIVU by zero
+  ran 82 of 80: pc 40b8 sr 2000 ssp 7ffa usp 9000
+    r1000 w7ffe=1002 w7ffc=0 w7ffa=2000 r14 r16 r40a0 r40a2 r40a4 r40a6 r40a8 r40aa r40ac r40ae r40b0 r40b2 r40b4 r40b6
+the same with a level 4 interrupt pending
+  ran 82 of 80: pc 4382 sr 2400 ssp 7ff4 usp 9000
+    r1000 w7ffe=1002 w7ffc=0 w7ffa=2000 r14 r16 w7ff8=40a0 w7ff6=0 w7ff4=2000 r70 r72 r4380
+the same with the bus asking to stop at every access
+  ran 34 of 80: pc 40a0 sr 2000 ssp 7ffa usp 9000
+    r1000 w7ffe=1002 w7ffc=0 w7ffa=2000 r14 r16
+  ran 4 of 80: pc 40a2 sr 2000 ssp 7ffa usp 9000
+    r40a0
+80 cycles with handler code: NOP
+  ran 80 of 80: pc 1028 sr 2000 ssp 8000 usp 9000
+    r1000 r1002 r1004 r1006 r1008 r100a r100c r100e r1010 r1012 r1014 r1016 r1018 r101a r101c r101e r1020 r1022 r1024 r1026
+the same with a level 4 interrupt pending
+  ran 80 of 80: pc 4390 sr 2400 ssp 7ffa usp 9000
+    r1000 w7ffe=1002 w7ffc=0 w7ffa=2000 r70 r72 r4380 r4382 r4384 r4386 r4388 r438a r438c r438e
+the same with the bus asking to stop at every access
+  ran 4 of 80: pc 1002 sr 2000 ssp 8000 usp 9000
+    r1000
+  ran 4 of 80: pc 1004 sr 2000 ssp 8000 usp 9000
+    r1002
+NOP with level 3 pending, mask 4
+  ran 4 of 1: pc 1002 sr 2400 ssp 8000 usp 9000
+    r1000
+  manual: agrees
+NOP with level 4 pending, mask 4
+  ran 4 of 1: pc 1002 sr 2400 ssp 8000 usp 9000
+    r1000
+  manual: agrees
+NOP with level 5 pending, mask 4
+  ran 48 of 1: pc 43a0 sr 2500 ssp 7ffa usp 9000
+    r1000 w7ffe=1002 w7ffc=0 w7ffa=2400 r74 r76
+  manual: agrees
+NOP with level 7 pending, mask 7
+  ran 48 of 1: pc 43e0 sr 2700 ssp 7ffa usp 9000
+    r1000 w7ffe=1002 w7ffc=0 w7ffa=2700 r7c r7e
+  manual: agrees
+STOP #$2300, then level 3, then level 4
+  ran 4 of 1: pc 1004 sr 2300 ssp 8000 usp 9000 stopped
+    r1000 r1002
+  ran 8 of 8: pc 1004 sr 2300 ssp 8000 usp 9000 stopped
+   
+  ran 48 of 1: pc 4380 sr 2400 ssp 7ffa usp 9000
+    w7ffe=1004 w7ffc=0 w7ffa=2300 r70 r72
+  manual: agrees
+interrupt with an odd supervisor stack
+  ran 4 of 1: pc 1002 sr 2000 ssp 7ffd usp 9000 halted
+    r1000
+  manual: agrees
+  ran 20 of 20: pc 1002 sr 2000 ssp 7ffd usp 9000 halted
+   
+NOP with the trace bit set
+  ran 4 of 1: pc 1002 sr a000 ssp 8000 usp 9000
+    r1000
+  manual: differs
+reset, then one instruction
+  ran 4 of 1: pc 1002 sr 2700 ssp 8000 usp 9000
+    r1000
+  manual: agrees
+reset to an odd program counter
+  ran 34 of 1: pc 4060 sr 2700 ssp 7ff2 usp 9000
+    w7ffe=1001 w7ffc=0 w7ffa=2700 rc re w7ff8=0 w7ff6=1001 w7ff4=0 w7ff2=1e
+every opcode from sr 2700: count by vector, and a hash of all outcomes per line
+  0: 70e07f7c14414775 3:360 4:262
+  1: f0d17cf25532d0e9
+  2: ae3d882368aac7ba 3:2160
+  3: 2f0cf61ca356da91 3:2160
+  4: 1e0ef2ab83fe01df 3:551 4:1163 6:267 32:1 33:1 34:1 35:1 36:1 37:1 38:1 39:1 40:1 41:1 42:1 43:1 44:1 45:1 46:1 47:1
+  5: 70c0bbc723f46222 3:696
+  6: 9500532bc40816f8 3:1161
+  7: 0d05d70447146909
+  8: 8f5bac680ca82029 3:960 5:16
+  9: 5b5525167fac11f1 3:960
+  a: c804fff6620d1815 10:4096
+  b: 06ea5ba5d608f520 3:960
+  c: fc9f347948162c6f 3:960
+  d: b4f425ee3017cab5 3:960
+  e: ff3956bfb768df96 3:160 4:512
+  f: 561f030bdda3f0c6 11:4096
+every opcode from sr 0000: count by vector, and a hash of all outcomes per line
+  0: dae0093219f5f142 3:360 4:262 8:3
+  1: 03fbd23348266288
+  2: a78389031c256869 3:2160
+  3: d9d052bbde08f25d 3:2160
+  4: 975bfd1861d0ef7a 3:529 4:1163 6:246 8:84 32:1 33:1 34:1 35:1 36:1 37:1 38:1 39:1 40:1 41:1 42:1 43:1 44:1 45:1 46:1 47:1
+  5: be19fc062d79d23b 3:696
+  6: f0ffb309a15ecdfa 3:1161
+  7: a509b9b3572426f5
+  8: 07659c49c0208996 3:960 5:16
+  9: cc28f64fa952924c 3:960
+  a: ea5291dae2f64e45 10:4096
+  b: c89f5283c35ba9dd 3:960
+  c: c1f32bce7e050bad 3:960
+  d: 03679b53885e1a92 3:960
+  e: d5f658ef8ab0c174 3:160 4:512
+  f: 1b2573d8fdd994e8 11:4096

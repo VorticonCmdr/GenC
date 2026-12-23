@@ -1,0 +1,81 @@
+Not enabled, not finished: a trial that sizes one M5 candidate. Build it with
+python3 build.py --lab --trial lab/trials/tile-rows.patch
+
+Four bytes of a tile row are read at once and an empty row is not drawn. A line without sprites does not
+go through the table that merges them. Little-endian hosts only.
+
+--- a/source/vdp.c
++++ b/source/vdp.c
+@@ -451,6 +451,9 @@
+ 	const cc_u8f tile_height_mask = (1 << tile_height_shift) - 1;
+ 	const cc_u8f pixel_y_in_tile_unflipped = pixel_y_in_plane & tile_height_mask;
+ 
++	/* The debug register's table draws empty tiles too. */
++	const cc_bool plain = !state->extended_vram_enabled && blit_lookup_list == &blit_lookup.normal;
++
+ 	cc_u8l *metapixels_pointer = *metapixels_pointer_pointer;
+ 	cc_u8f i;
+ 
+@@ -474,6 +477,41 @@
+ 		const BlitLookupLower* const blit_lookup = &blit_lookup_list->lower[(word >> 9) & 0x70];
+ 
+ 		cc_u8f j;
++
++		if (plain)
++		{
++			unsigned int row;
++
++			memcpy(&row, &state->vram[tile_row_vram_address & 0xFFFF], 4);
++
++			if (row == 0)
++			{
++				/* All that is left of an empty tile is its priority, which cancels shadow. */
++				if ((word & 0x8000) != 0)
++				{
++					unsigned long long pixels;
++					memcpy(&pixels, metapixels_pointer, 8);
++					pixels |= 0x8080808080808080ull;
++					memcpy(metapixels_pointer, &pixels, 8);
++				}
++
++				metapixels_pointer += 8;
++				continue;
++			}
++
++			if (x_flip)
++				row = row << 24 | (row & 0xFF00) << 8 | (row >> 8 & 0xFF00) | row >> 24;
++
++			for (j = 0; j < TILE_WIDTH / 2; ++j, row >>= 8)
++			{
++				*metapixels_pointer = blit_lookup[(row >> nybble_shift_1) & 0xF].pixels[*metapixels_pointer];
++				++metapixels_pointer;
++				*metapixels_pointer = blit_lookup[(row >> nybble_shift_2) & 0xF].pixels[*metapixels_pointer];
++				++metapixels_pointer;
++			}
++
++			continue;
++		}
+ 
+ 		for (j = 0; j < TILE_WIDTH / 2; ++j)
+ 		{
+@@ -798,7 +836,19 @@
+ 			if (state->shadow_highlight_enabled)
+ 				RenderSpritePlane(plane_metapixels, sprite_metapixels, &blit_lookup.shadow_highlight, 0xFF, left_boundary_pixels, right_boundary_pixels);
+ 			else
+-				RenderSpritePlane(plane_metapixels, sprite_metapixels, &blit_lookup.normal, 0x3F, left_boundary_pixels, right_boundary_pixels);
++			{
++				if (state->sprite_row_cache.rows[scanline].total == 0)
++				{
++					cc_u16f i;
++
++					for (i = left_boundary_pixels; i < right_boundary_pixels; ++i)
++						plane_metapixels[i] &= 0x3F;
++				}
++				else
++				{
++					RenderSpritePlane(plane_metapixels, sprite_metapixels, &blit_lookup.normal, 0x3F, left_boundary_pixels, right_boundary_pixels);
++				}
++			}
+ 		}
+ 
+ 		switch (state->debug.forced_layer)

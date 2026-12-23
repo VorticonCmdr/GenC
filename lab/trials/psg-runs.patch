@@ -1,0 +1,110 @@
+Not enabled, not finished: a trial that sizes one M5 candidate. Build it with
+python3 build.py --lab --trial lab/trials/psg-runs.patch
+
+Every channel is written in runs between two changes of its output bit. A silent one only counts.
+
+--- a/source/psg.c
++++ b/source/psg.c
+@@ -162,25 +162,34 @@
+ 
+ 			sample_buffer_pointer = sample_buffer;
+ 
+-			for (j = 0; j < total_frames; ++j)
+-			{
+-				/* This countdown is responsible for the channel's frequency. */
+-				if (tone->countdown != 0)
+-					--tone->countdown;
+-
+-				/* Curiously, the phase never changes if the frequency is at its maximum.
+-				   This can be exploited to play PCM samples. After Burner II relies on this. */
+-				if (tone->countdown_master != 0 && tone->countdown == 0)
+-				{
+-					/* Reset the countdown. */
++			for (j = 0; j < total_frames; )
++			{
++				/* Samples before the next change of phase, and then the one that has it. */
++				size_t run = total_frames - j;
++				const cc_s16f sample = psg_volumes[tone->attenuation][tone->output_bit];
++
++				if (tone->countdown_master == 0)
++					tone->countdown -= CC_MIN(run, tone->countdown);
++				else if (tone->countdown > run)
++					tone->countdown -= run;
++				else
++					run = tone->countdown == 0 ? 0 : tone->countdown - 1u;
++
++				j += run;
++
++				if (sample == 0)
++					sample_buffer_pointer += run;
++				else
++					for (; run != 0; --run)
++						*sample_buffer_pointer++ += sample;
++
++				if (j != total_frames)
++				{
+ 					tone->countdown = tone->countdown_master;
+-
+-					/* Switch from positive phase to negative phase and vice versa. */
+ 					tone->output_bit = !tone->output_bit;
+-				}
+-
+-				/* Output a sample. */
+-				*sample_buffer_pointer++ += psg_volumes[tone->attenuation][tone->output_bit];
++					*sample_buffer_pointer++ += psg_volumes[tone->attenuation][tone->output_bit];
++					++j;
++				}
+ 			}
+ 		}
+ 	}
+@@ -190,13 +199,25 @@
+ 		/* Do the noise channel. */
+ 		sample_buffer_pointer = sample_buffer;
+ 
+-		for (j = 0; j < total_frames; ++j)
+-		{
+-			/* This countdown is responsible for the channel's frequency. */
+-			if (psg->state.noise.countdown != 0)
+-				--psg->state.noise.countdown;
+-
+-			if (psg->state.noise.countdown == 0)
++		for (j = 0; j < total_frames; )
++		{
++			size_t run = total_frames - j;
++			const cc_s16f sample = psg_volumes[psg->state.noise.attenuation][psg->state.noise.real_output_bit];
++
++			if (psg->state.noise.countdown > run)
++				psg->state.noise.countdown -= run;
++			else
++				run = psg->state.noise.countdown == 0 ? 0 : psg->state.noise.countdown - 1u;
++
++			j += run;
++
++			if (sample == 0)
++				sample_buffer_pointer += run;
++			else
++				for (; run != 0; --run)
++					*sample_buffer_pointer++ += sample;
++
++			if (j != total_frames)
+ 			{
+ 				/* Reset the countdown. */
+ 				if (psg->state.noise.frequency_mode == 3)
+@@ -225,10 +246,10 @@
+ 					if (psg->state.noise.type == PSG_NOISE_TYPE_WHITE)
+ 						psg->state.noise.shift_register ^= (psg->state.noise.shift_register & 0x2000) >> 13;
+ 				}
+-			}
+-
+-			/* Output a sample. */
+-			*sample_buffer_pointer++ += psg_volumes[psg->state.noise.attenuation][psg->state.noise.real_output_bit];
+-		}
+-	}
+-}
++
++				*sample_buffer_pointer++ += psg_volumes[psg->state.noise.attenuation][psg->state.noise.real_output_bit];
++				++j;
++			}
++		}
++	}
++}

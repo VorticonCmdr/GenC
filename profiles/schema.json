@@ -1,0 +1,93 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "GenC direct pointing profiles, version 1. docs/m6.md explains them. web/pointing.js also checks what this cannot say.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version", "profiles"],
+  "properties": {
+    "version": { "const": 1 },
+    "profiles": { "type": "array", "items": { "$ref": "#/$defs/profile" } }
+  },
+  "$defs": {
+    "address": { "type": "string", "pattern": "^[0-9A-F]{4}$" },
+    "label": { "type": "string", "minLength": 1, "maxLength": 80, "pattern": "^[^<>]*\\S[^<>]*$" },
+    "button": { "enum": ["Up", "Down", "Left", "Right", "A", "B", "C", "X", "Y", "Z", "Start", "Mode"] },
+    "guard": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 8,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["address", "equals"],
+        "properties": {
+          "address": { "$ref": "#/$defs/address" },
+          "equals": { "type": "string", "pattern": "^([0-9A-F]{2}|[0-9A-F]{4})$" }
+        }
+      }
+    },
+    "axis": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["address", "type", "min", "max"],
+      "properties": {
+        "address": { "$ref": "#/$defs/address" },
+        "type": { "enum": ["uint8", "uint16", "fixed8.8"] },
+        "min": { "type": "integer", "minimum": 0, "maximum": 65534 },
+        "max": {
+          "oneOf": [
+            { "type": "integer", "minimum": 1, "maximum": 65535 },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["address", "subtract"],
+              "properties": {
+                "address": { "$ref": "#/$defs/address" },
+                "subtract": { "type": "integer", "minimum": 0, "maximum": 65535 }
+              }
+            }
+          ]
+        }
+      }
+    },
+    "profile": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "mode", "sha1", "guard", "x", "y", "display", "button", "clickFrames"],
+      "properties": {
+        "name": { "$ref": "#/$defs/label" },
+        "mode": { "$ref": "#/$defs/label" },
+        "sha1": { "type": "string", "pattern": "^[0-9a-f]{40}$" },
+        "guard": { "$ref": "#/$defs/guard" },
+        "x": { "$ref": "#/$defs/axis" },
+        "y": { "$ref": "#/$defs/axis" },
+        "display": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["width", "height", "offsetX", "offsetY", "scaleX", "scaleY"],
+          "properties": {
+            "width": { "type": "integer", "minimum": 256, "maximum": 320 },
+            "height": { "type": "integer", "minimum": 224, "maximum": 480 },
+            "offsetX": { "type": "integer", "minimum": -512, "maximum": 512 },
+            "offsetY": { "type": "integer", "minimum": -512, "maximum": 512 },
+            "scaleX": { "type": "integer", "minimum": 1, "maximum": 16 },
+            "scaleY": { "type": "integer", "minimum": 1, "maximum": 16 }
+          }
+        },
+        "button": { "$ref": "#/$defs/button" },
+        "clickFrames": { "type": "integer", "minimum": 1, "maximum": 12 },
+        "edges": { "type": "array", "uniqueItems": true, "items": { "enum": ["Up", "Down", "Left", "Right"] } },
+        "menus": {
+          "type": "array",
+          "maxItems": 8,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["guard", "button"],
+            "properties": { "guard": { "$ref": "#/$defs/guard" }, "button": { "$ref": "#/$defs/button" } }
+          }
+        }
+      }
+    }
+  }
+}

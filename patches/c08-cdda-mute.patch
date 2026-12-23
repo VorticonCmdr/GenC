@@ -1,0 +1,14 @@
+--- a/source/cdda.c
++++ b/source/cdda.c
+@@ -57,7 +57,10 @@
+ void CDDA_SetMasterVolume(CDDA* const cdda, const cc_u16f master_volume)
+ {
+ 	/* Unscale the volume by the old master volume... */
+-	const cc_u16f volume = cdda->state.volume * CDDA_MAX_VOLUME / cdda->state.master_volume;
++	/* A game can mute the CD with a master volume of 0. What the volume was before is lost then, so
++	   assume that it was full. Dividing by 0 ends a Wasm module. */
++	const cc_u16f volume = cdda->state.master_volume == 0 ? CDDA_MAX_VOLUME
++		: cdda->state.volume * CDDA_MAX_VOLUME / cdda->state.master_volume;
+ 
+ 	cdda->state.master_volume = master_volume;
+ 

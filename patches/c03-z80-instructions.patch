@@ -1,0 +1,494 @@
+--- a/libraries/clownz80/source/common.c
++++ b/libraries/clownz80/source/common.c
+@@ -349,17 +349,27 @@
+ 					{
+ 						case 0:
+ 							if (y != 6)
++							{
+ 								metadata->opcode = CLOWNZ80_OPCODE_IN_REGISTER;
++								metadata->operands[1] = registers[y];
++							}
+ 							else
++							{
+ 								metadata->opcode = CLOWNZ80_OPCODE_IN_NO_REGISTER;
++							}
+ 
+ 							break;
+ 
+ 						case 1:
+ 							if (y != 6)
++							{
+ 								metadata->opcode = CLOWNZ80_OPCODE_OUT_REGISTER;
++								metadata->operands[0] = registers[y];
++							}
+ 							else
++							{
+ 								metadata->opcode = CLOWNZ80_OPCODE_OUT_NO_REGISTER;
++							}
+ 
+ 							break;
+ 
+--- a/libraries/clownz80/source/interpreter.c
++++ b/libraries/clownz80/source/interpreter.c
+@@ -99,6 +99,22 @@
+ 	callbacks->write((void*)callbacks->user_data, address, data);
+ }
+ 
++static cc_u16f PortRead(ClownZ80_State* const state, const ClownZ80_ReadAndWriteCallbacks* const callbacks, const cc_u16f address)
++{
++	/* Port accesses take 4 cycles. */
++	state->cycles += 4;
++
++	return callbacks->read_port((void*)callbacks->user_data, address);
++}
++
++static void PortWrite(ClownZ80_State* const state, const ClownZ80_ReadAndWriteCallbacks* const callbacks, const cc_u16f address, const cc_u16f data)
++{
++	/* Port accesses take 4 cycles. */
++	state->cycles += 4;
++
++	callbacks->write_port((void*)callbacks->user_data, address, data);
++}
++
+ static cc_u16f InstructionMemoryRead(ClownZ80_State* const state, const ClownZ80_ReadAndWriteCallbacks* const callbacks)
+ {
+ 	const cc_u16f data = MemoryRead(state, callbacks, state->program_counter);
+@@ -142,8 +158,9 @@
+ 	/* Handle double-prefix instructions. */
+ 	/* Technically, this is only relevant to the destination operand and not the source operand,
+ 	   but double-prefix instructions don't have a source operand, so this is not a problem. */
++	/* All of the indirect operands use the pre-calculated address, so it does not matter which one this is. */
+ 	if (instruction->double_prefix_mode)
+-		operand = state->register_mode == CLOWNZ80_REGISTER_MODE_IX ? CLOWNZ80_OPERAND_IX_INDIRECT : CLOWNZ80_OPERAND_IY_INDIRECT;
++		operand = CLOWNZ80_OPERAND_ADDRESS;
+ 
+ 	switch (operand)
+ 	{
+@@ -242,7 +259,7 @@
+ 			value = MemoryRead(state, callbacks, instruction->address);
+ 
+ 			if (instruction->metadata->opcode == CLOWNZ80_OPCODE_LD_16BIT)
+-				value |= MemoryRead(state, callbacks, instruction->address + 1) << 8;
++				value |= MemoryRead(state, callbacks, (instruction->address + 1) & 0xFFFF) << 8;
+ 
+ 			break;
+ 	}
+@@ -253,11 +270,9 @@
+ static void WriteOperand(ClownZ80_State* const state, const ClownZ80_ReadAndWriteCallbacks* const callbacks, const Z80Instruction* const instruction, const ClownZ80_Operand operand, const cc_u16f value)
+ {
+ 	/* Handle double-prefix instructions. */
+-	const ClownZ80_Operand double_prefix_operand = state->register_mode == CLOWNZ80_REGISTER_MODE_IX ? CLOWNZ80_OPERAND_IX_INDIRECT : CLOWNZ80_OPERAND_IY_INDIRECT;
+-
+ 	/* Don't do a redundant write in double-prefix mode when operating on '(IX+*)' or (IY+*). */
+-	if (instruction->double_prefix_mode && operand != double_prefix_operand)
+-		WriteOperand(state, callbacks, instruction, double_prefix_operand, value);
++	if (instruction->double_prefix_mode && operand != CLOWNZ80_OPERAND_IX_INDIRECT && operand != CLOWNZ80_OPERAND_IY_INDIRECT)
++		MemoryWrite(state, callbacks, instruction->address, value);
+ 
+ 	switch (operand)
+ 	{
+@@ -438,11 +453,18 @@
+ 			#endif
+ 
+ 				if (instruction->metadata->operands[1] == CLOWNZ80_OPERAND_HL_INDIRECT)
++				{
+ 				#ifdef CLOWNZ80_PRECOMPUTE_INSTRUCTION_METADATA
+ 					instruction->metadata = &instruction_metadata_lookup_bits[state->register_mode][opcode];
+ 				#else
+ 					ClownZ80_DecodeInstructionMetadata(instruction->metadata, CLOWNZ80_INSTRUCTION_MODE_BITS, (ClownZ80_RegisterMode)state->register_mode, opcode);
+ 				#endif
++				}
++				else
++				{
++					/* The undocumented instructions access memory too, so they also take the extra cycle that 'ExecuteInstruction' adds for memory operands. */
++					state->cycles += 1;
++				}
+ 			}
+ 
+ 			break;
+@@ -555,6 +577,67 @@
+ 
+ #define WRITE_DESTINATION WriteOperand(state, callbacks, instruction, (ClownZ80_Operand)instruction->metadata->operands[1], result_value)
+ 
++/* 'INI', 'IND', 'OUTI', 'OUTD', and their repeating counterparts. */
++static void BlockPortInstruction(ClownZ80_State* const state, const ClownZ80_ReadAndWriteCallbacks* const callbacks, const cc_bool input, const int direction, const cc_bool repeat)
++{
++	const cc_u16f hl = ((cc_u16f)state->h << 8) | state->l;
++	const cc_u16f new_hl = (hl + direction) & 0xFFFF;
++
++	cc_u16f value;
++	cc_u16f sum;
++
++	/* This instruction requires an extra cycle. */
++	state->cycles += 1;
++
++	if (input)
++	{
++		/* The port address has the old value of 'b'. */
++		value = PortRead(state, callbacks, ((cc_u16f)state->b << 8) | state->c);
++		state->b = (state->b - 1) & 0xFF;
++		MemoryWrite(state, callbacks, hl, value);
++		sum = value + ((state->c + direction) & 0xFF);
++	}
++	else
++	{
++		/* The port address has the new value of 'b'. */
++		value = MemoryRead(state, callbacks, hl);
++		state->b = (state->b - 1) & 0xFF;
++		PortWrite(state, callbacks, ((cc_u16f)state->b << 8) | state->c, value);
++		sum = value + (new_hl & 0xFF);
++	}
++
++	state->h = new_hl >> 8;
++	state->l = new_hl & 0xFF;
++
++	/* The manual documents only the zero flag. The others are from 'The Undocumented Z80 Documented'. */
++	state->f = state->b & FLAG_MASK_SIGN;
++	state->f |= state->b == 0 ? FLAG_MASK_ZERO : 0;
++	state->f |= sum > 0xFF ? FLAG_MASK_HALF_CARRY | FLAG_MASK_CARRY : 0;
++	state->f |= ComputeParity((sum & 7) ^ state->b) ? FLAG_MASK_PARITY_OVERFLOW : 0;
++	state->f |= (value & 0x80) != 0 ? FLAG_MASK_ADD_SUBTRACT : 0;
++
++	if (repeat && state->b != 0)
++	{
++		/* While repeating, 'b' is adjusted once more inside the ALU, which leaks into the parity and half-carry flags. */
++		cc_u16f adjusted_b = state->b;
++
++		if ((state->f & FLAG_MASK_CARRY) != 0)
++		{
++			adjusted_b += (value & 0x80) != 0 ? -1 : 1;
++
++			state->f &= ~FLAG_MASK_HALF_CARRY;
++			state->f |= (state->b ^ adjusted_b) & FLAG_MASK_HALF_CARRY;
++		}
++
++		state->f ^= ComputeParity(adjusted_b & 7) ? 0 : FLAG_MASK_PARITY_OVERFLOW;
++
++		/* An extra 5 cycles are needed here. */
++		state->cycles += 5;
++
++		state->program_counter = (state->program_counter - 2) & 0xFFFF;
++	}
++}
++
+ static void ExecuteInstruction(ClownZ80_State* const state, const ClownZ80_ReadAndWriteCallbacks* const callbacks, const Z80Instruction* const instruction)
+ {
+ 	cc_u16f source_value;
+@@ -569,8 +652,6 @@
+ 
+ 	switch ((ClownZ80_Opcode)instruction->metadata->opcode)
+ 	{
+-		#define UNIMPLEMENTED_Z80_INSTRUCTION(instruction) callbacks->log((void*)callbacks->user_data, "Unimplemented instruction " instruction " used at 0x%" CC_PRIXLEAST16, state->program_counter)
+-
+ 		/* Do this to optimise the switch statement by eliminating the bounds-checking. */
+ 		default:
+ 			CC_UNREACHABLE;
+@@ -813,7 +894,6 @@
+ 
+ 		case CLOWNZ80_OPCODE_HALT:
+ 			/* TODO */
+-			UNIMPLEMENTED_Z80_INSTRUCTION("HALT");
+ 			break;
+ 
+ 		case CLOWNZ80_OPCODE_ADD_A:
+@@ -980,13 +1060,20 @@
+ 				break;
+ 			/* Fallthrough */
+ 		case CLOWNZ80_OPCODE_RET_UNCONDITIONAL:
+-		case CLOWNZ80_OPCODE_RETN: /* TODO: The IFF1/IFF2 stuff. */
+-		case CLOWNZ80_OPCODE_RETI: /* Ditto. */
+ 			state->program_counter = MemoryRead16Bit(state, callbacks, state->stack_pointer);
+ 			state->stack_pointer += 2;
+ 			state->stack_pointer &= 0xFFFF;
+ 			break;
+ 
++		case CLOWNZ80_OPCODE_RETN:
++		case CLOWNZ80_OPCODE_RETI: /* Only the documentation of 'RETN' mentions this, but 'RETI' does it too. */
++			state->interrupts_enabled = state->interrupts_enabled_backup;
++
++			state->program_counter = MemoryRead16Bit(state, callbacks, state->stack_pointer);
++			state->stack_pointer += 2;
++			state->stack_pointer &= 0xFFFF;
++			break;
++
+ 		case CLOWNZ80_OPCODE_EXX:
+ 			SWAP(state->b, state->b_);
+ 			SWAP(state->c, state->c_);
+@@ -1033,13 +1120,11 @@
+ 			break;
+ 
+ 		case CLOWNZ80_OPCODE_OUT:
+-			/* TODO */
+-			UNIMPLEMENTED_Z80_INSTRUCTION("OUT");
++			PortWrite(state, callbacks, ((cc_u16f)state->a << 8) | instruction->literal, state->a);
+ 			break;
+ 
+ 		case CLOWNZ80_OPCODE_IN:
+-			/* TODO */
+-			UNIMPLEMENTED_Z80_INSTRUCTION("IN");
++			state->a = PortRead(state, callbacks, ((cc_u16f)state->a << 8) | instruction->literal);
+ 			break;
+ 
+ 		case CLOWNZ80_OPCODE_EX_SP_HL:
+@@ -1048,7 +1133,9 @@
+ 
+ 			READ_DESTINATION;
+ 			result_value = MemoryRead16Bit(state, callbacks, state->stack_pointer);
+-			MemoryWrite16Bit(state, callbacks, state->stack_pointer, destination_value);
++			/* The upper byte is written first. */
++			MemoryWrite(state, callbacks, (state->stack_pointer + 1) & 0xFFFF, destination_value >> 8);
++			MemoryWrite(state, callbacks, state->stack_pointer, destination_value & 0xFF);
+ 			WRITE_DESTINATION;
+ 			break;
+ 
+@@ -1059,10 +1146,12 @@
+ 
+ 		case CLOWNZ80_OPCODE_DI:
+ 			state->interrupts_enabled = cc_false;
++			state->interrupts_enabled_backup = cc_false;
+ 			break;
+ 
+ 		case CLOWNZ80_OPCODE_EI:
+ 			state->interrupts_enabled = cc_true;
++			state->interrupts_enabled_backup = cc_true;
+ 			break;
+ 
+ 		case CLOWNZ80_OPCODE_PUSH:
+@@ -1341,19 +1430,28 @@
+ 			break;
+ 
+ 		case CLOWNZ80_OPCODE_IN_REGISTER:
+-			UNIMPLEMENTED_Z80_INSTRUCTION("IN (register)");
+-			break;
+-
+ 		case CLOWNZ80_OPCODE_IN_NO_REGISTER:
+-			UNIMPLEMENTED_Z80_INSTRUCTION("IN (no register)");
++			result_value = PortRead(state, callbacks, ((cc_u16f)state->b << 8) | state->c);
++
++			state->f &= FLAG_MASK_CARRY;
++			CONDITION_SIGN;
++			CONDITION_ZERO;
++			CONDITION_PARITY;
++
++			/* The undocumented 'IN F,(C)' only sets the flags. */
++			if (instruction->metadata->opcode == CLOWNZ80_OPCODE_IN_REGISTER)
++				WRITE_DESTINATION;
++
+ 			break;
+ 
+ 		case CLOWNZ80_OPCODE_OUT_REGISTER:
+-			UNIMPLEMENTED_Z80_INSTRUCTION("OUT (register)");
++			READ_SOURCE;
++			PortWrite(state, callbacks, ((cc_u16f)state->b << 8) | state->c, source_value);
+ 			break;
+ 
+ 		case CLOWNZ80_OPCODE_OUT_NO_REGISTER:
+-			UNIMPLEMENTED_Z80_INSTRUCTION("OUT (no register)");
++			/* This undocumented instruction outputs 0 on an NMOS Z80, and 0xFF on a CMOS one. */
++			PortWrite(state, callbacks, ((cc_u16f)state->b << 8) | state->c, 0);
+ 			break;
+ 
+ 		case CLOWNZ80_OPCODE_SBC_HL:
+@@ -1428,7 +1526,7 @@
+ 			break;
+ 
+ 		case CLOWNZ80_OPCODE_IM:
+-			UNIMPLEMENTED_Z80_INSTRUCTION("IM");
++			state->interrupt_mode = instruction->metadata->embedded_literal;
+ 			break;
+ 
+ 		case CLOWNZ80_OPCODE_LD_I_A:
+@@ -1456,7 +1554,7 @@
+ 			state->f &= FLAG_MASK_CARRY;
+ 			state->f |= (state->a >> (7 - FLAG_BIT_SIGN)) & FLAG_MASK_SIGN;
+ 			state->f |= state->a == 0 ? FLAG_MASK_ZERO : 0;
+-			/* TODO: IFF2 parity bit stuff. */
++			state->f |= state->interrupts_enabled_backup ? FLAG_MASK_PARITY_OVERFLOW : 0;
+ 
+ 			break;
+ 
+@@ -1469,7 +1567,7 @@
+ 			state->f &= FLAG_MASK_CARRY;
+ 			state->f |= (state->a >> (7 - FLAG_BIT_SIGN)) & FLAG_MASK_SIGN;
+ 			state->f |= state->a == 0 ? FLAG_MASK_ZERO : 0;
+-			/* TODO: IFF2 parity bit stuff. */
++			state->f |= state->interrupts_enabled_backup ? FLAG_MASK_PARITY_OVERFLOW : 0;
+ 
+ 			break;
+ 
+@@ -1759,8 +1857,8 @@
+ 
+ 			state->f |= FLAG_MASK_ADD_SUBTRACT;
+ 
+-			/* This instruction requires an extra 2 cycles. */
+-			state->cycles += 2;
++			/* This instruction requires an extra 5 cycles. */
++			state->cycles += 5;
+ 
+ 			break;
+ 		}
+@@ -1801,8 +1899,8 @@
+ 
+ 			state->f |= FLAG_MASK_ADD_SUBTRACT;
+ 
+-			/* This instruction requires an extra 2 cycles. */
+-			state->cycles += 2;
++			/* This instruction requires an extra 5 cycles. */
++			state->cycles += 5;
+ 
+ 			break;
+ 		}
+@@ -1843,8 +1941,8 @@
+ 
+ 			state->f |= FLAG_MASK_ADD_SUBTRACT;
+ 
+-			/* This instruction requires an extra 2 cycles. */
+-			state->cycles += 2;
++			/* This instruction requires an extra 5 cycles. */
++			state->cycles += 5;
+ 
+ 			if ((state->f & FLAG_MASK_PARITY_OVERFLOW) != 0 && (state->f & FLAG_MASK_ZERO) == 0)
+ 			{
+@@ -1893,8 +1991,8 @@
+ 
+ 			state->f |= FLAG_MASK_ADD_SUBTRACT;
+ 
+-			/* This instruction requires an extra 2 cycles. */
+-			state->cycles += 2;
++			/* This instruction requires an extra 5 cycles. */
++			state->cycles += 5;
+ 
+ 			if ((state->f & FLAG_MASK_PARITY_OVERFLOW) != 0 && (state->f & FLAG_MASK_ZERO) == 0)
+ 			{
+@@ -1908,38 +2006,36 @@
+ 		}
+ 
+ 		case CLOWNZ80_OPCODE_INI:
+-			UNIMPLEMENTED_Z80_INSTRUCTION("INI");
++			BlockPortInstruction(state, callbacks, cc_true, 1, cc_false);
+ 			break;
+ 
+ 		case CLOWNZ80_OPCODE_IND:
+-			UNIMPLEMENTED_Z80_INSTRUCTION("IND");
++			BlockPortInstruction(state, callbacks, cc_true, -1, cc_false);
+ 			break;
+ 
+ 		case CLOWNZ80_OPCODE_INIR:
+-			UNIMPLEMENTED_Z80_INSTRUCTION("INIR");
++			BlockPortInstruction(state, callbacks, cc_true, 1, cc_true);
+ 			break;
+ 
+ 		case CLOWNZ80_OPCODE_INDR:
+-			UNIMPLEMENTED_Z80_INSTRUCTION("INDR");
++			BlockPortInstruction(state, callbacks, cc_true, -1, cc_true);
+ 			break;
+ 
+ 		case CLOWNZ80_OPCODE_OUTI:
+-			UNIMPLEMENTED_Z80_INSTRUCTION("OTDI");
++			BlockPortInstruction(state, callbacks, cc_false, 1, cc_false);
+ 			break;
+ 
+ 		case CLOWNZ80_OPCODE_OUTD:
+-			UNIMPLEMENTED_Z80_INSTRUCTION("OUTD");
++			BlockPortInstruction(state, callbacks, cc_false, -1, cc_false);
+ 			break;
+ 
+ 		case CLOWNZ80_OPCODE_OTIR:
+-			UNIMPLEMENTED_Z80_INSTRUCTION("OTIR");
++			BlockPortInstruction(state, callbacks, cc_false, 1, cc_true);
+ 			break;
+ 
+ 		case CLOWNZ80_OPCODE_OTDR:
+-			UNIMPLEMENTED_Z80_INSTRUCTION("OTDR");
++			BlockPortInstruction(state, callbacks, cc_false, -1, cc_true);
+ 			break;
+-
+-		#undef UNIMPLEMENTED_Z80_INSTRUCTION
+ 	}
+ }
+ 
+@@ -1981,6 +2077,10 @@
+ 
+ 	/* The official Z80 manual claims that this happens ('z80cpu_um.pdf' page 18). */
+ 	state->interrupts_enabled = cc_false;
++	state->interrupts_enabled_backup = cc_false;
++	state->interrupt_mode = 0;
++	state->i = 0;
++	state->r = 0;
+ 
+ 	state->interrupt_pending = cc_false;
+ }
+@@ -2017,6 +2117,7 @@
+ 		&& instruction.metadata->opcode != CLOWNZ80_OPCODE_EI)
+ 	{
+ 		state->interrupts_enabled = cc_false;
++		state->interrupts_enabled_backup = cc_false;
+ 		state->interrupt_pending = cc_false;
+ 
+ 		/* TODO: Other interrupt durations. */
+--- a/libraries/clownz80/source/interpreter.h
++++ b/libraries/clownz80/source/interpreter.h
+@@ -6,6 +6,9 @@
+ 
+ #include "../libraries/clowncommon/clowncommon.h"
+ 
++/* Tells users of the state that it has 'interrupt_mode' and 'interrupts_enabled_backup'. */
++#define CLOWNZ80_INTERRUPT_MODES
++
+ typedef struct ClownZ80_State
+ {
+ 	cc_u8l register_mode; /* ClownZ80_RegisterMode */
+@@ -16,7 +19,9 @@
+ 	cc_u8l a_, f_, b_, c_, d_, e_, h_, l_; /* Backup registers. */
+ 	cc_u8l ixh, ixl, iyh, iyl;
+ 	cc_u8l r, i;
+-	cc_bool interrupts_enabled;
++	cc_u8l interrupt_mode;
++	cc_bool interrupts_enabled;        /* IFF1 */
++	cc_bool interrupts_enabled_backup; /* IFF2 */
+ 	cc_bool interrupt_pending;
+ } ClownZ80_State;
+ 
+@@ -24,6 +29,8 @@
+ {
+ 	cc_u16f (*read)(void *user_data, cc_u16f address);
+ 	void (*write)(void *user_data, cc_u16f address, cc_u16f value);
++	cc_u16f (*read_port)(void *user_data, cc_u16f address);
++	void (*write_port)(void *user_data, cc_u16f address, cc_u16f value);
+ 	CC_ATTRIBUTE_PRINTF(2, 3) void (*log)(void *user_data, const char* const format, ...);
+ 	const void *user_data;
+ } ClownZ80_ReadAndWriteCallbacks;
+--- a/source/bus-z80.c
++++ b/source/bus-z80.c
+@@ -14,6 +14,22 @@
+ 	return CLOWNMDEMU_Z80_CLOCK_DIVIDER * ClownZ80_DoInstruction(&clownmdemu->z80, (const ClownZ80_ReadAndWriteCallbacks*)user_data);
+ }
+ 
++static cc_u16f Z80PortReadCallback(void* const user_data, const cc_u16f address)
++{
++	(void)user_data;
++	(void)address;
++
++	/* Nothing on the Mega Drive responds to the Z80's port accesses. */
++	return 0xFF;
++}
++
++static void Z80PortWriteCallback(void* const user_data, const cc_u16f address, const cc_u16f value)
++{
++	(void)user_data;
++	(void)address;
++	(void)value;
++}
++
+ static void Z80LogCallback(void* const user_data, const char* const format, ...)
+ {
+ 	va_list args;
+@@ -33,6 +49,8 @@
+ 
+ 	z80_read_write_callbacks.read = Z80ReadCallback;
+ 	z80_read_write_callbacks.write = Z80WriteCallback;
++	z80_read_write_callbacks.read_port = Z80PortReadCallback;
++	z80_read_write_callbacks.write_port = Z80PortWriteCallback;
+ 	z80_read_write_callbacks.log = Z80LogCallback;
+ 	z80_read_write_callbacks.user_data = other_state;
+ 

@@ -1,0 +1,42 @@
+Not enabled, not finished: a trial that sizes one M5 candidate. Build it with
+python3 build.py --lab --trial lab/trials/fm-quiet.patch
+
+An operator whose envelope has run out only advances its phase and counters. One that is attenuated below
+one step of output returns 0 without the sine and power tables.
+
+--- a/source/fm-operator.c
++++ b/source/fm-operator.c
+@@ -413,7 +413,25 @@
+ 	const cc_u16f phase = FM_Phase_Increment(&state->phase) >> 10;
+ 
+ 	/* Update and obtain attenuation (10-bit). */
+-	const cc_u16f attenuation = UpdateEnvelope(state, amplitude_modulation, amplitude_modulation_shift);
++	cc_u16f attenuation;
++
++	if (state->envelope_mode == FM_OPERATOR_ENVELOPE_MODE_RELEASE && state->attenuation == 0x3FF && !state->ssgeg.enabled)
++	{
++		if (state->countdown != 1)
++			--state->countdown;
++		else
++			GetEnvelopeDelta(state);
++
++		return 0;
++	}
++
++	attenuation = UpdateEnvelope(state, amplitude_modulation, amplitude_modulation_shift);
++
++	/* 'InversePow2' shifts everything out from here on. */
++	if (attenuation >= 0x340)
++		return 0;
++
++	{
+ 
+ 	/* Modulate the phase. */
+ 	/* The modulation is divided by two because up to two operators can provide modulation at once. */
+@@ -441,4 +459,5 @@
+ 
+ 	/* Return the sign-extended 14-bit sample. */
+ 	return sample;
+-}
++	}
++}

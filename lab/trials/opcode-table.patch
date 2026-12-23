@@ -1,0 +1,44 @@
+Not enabled, not finished: a trial that sizes one M5 candidate. Build it with
+python3 build.py --lab --trial lab/trials/opcode-table.patch
+
+The instruction comes from a table of 65,536 bytes, filled by the decoder of old. The fields of the opcode are still split every time.
+
+--- a/libraries/clown68000/source/common/opcode.c
++++ b/libraries/clown68000/source/common/opcode.c
+@@ -492,6 +492,29 @@
+ 
+ Instruction DecodeOpcode(SplitOpcode* const split_opcode, const unsigned int opcode)
+ {
++	static cc_u8l instructions[0x10000];
++	static cc_bool filled;
++
++	if (!filled)
++	{
++		cc_u32f i;
++
++		filled = cc_true;
++
++		for (i = 0; i < 0x10000; ++i)
++		{
++			SplitOpcode split;
++			split.raw = i;
++			split.bits_6_and_7 = (split.raw >> 6) & 3;
++			split.bit_8 = (split.raw & 0x100) != 0;
++			split.primary_register = (split.raw >> 0) & 7;
++			split.primary_address_mode = (AddressMode)((split.raw >> 3) & 7);
++			split.secondary_address_mode = (AddressMode)((split.raw >> 6) & 7);
++			split.secondary_register = (split.raw >> 9) & 7;
++			instructions[i] = (cc_u8l)GetInstruction(&split);
++		}
++	}
++
+ 	split_opcode->raw = opcode;
+ 
+ 	split_opcode->bits_6_and_7 = (split_opcode->raw >> 6) & 3;
+@@ -502,5 +525,5 @@
+ 	split_opcode->secondary_address_mode = (AddressMode)((split_opcode->raw >> 6) & 7);
+ 	split_opcode->secondary_register = (split_opcode->raw >> 9) & 7;
+ 
+-	return GetInstruction(split_opcode);
++	return (Instruction)instructions[opcode & 0xFFFF];
+ }

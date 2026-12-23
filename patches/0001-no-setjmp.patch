@@ -1,0 +1,527 @@
+--- a/libraries/clown68000/source/interpreter/clown68000.c
++++ b/libraries/clown68000/source/interpreter/clown68000.c
+@@ -36,30 +36,12 @@
+ #include "clown68000.h"
+ 
+ #include <assert.h>
+-#include <setjmp.h>
+ #include <stdarg.h>
+ #include <stddef.h>
+ 
+-/* This is needed so that '_POSIX_VERSION' has the chance to defined. */
+-#if defined(__unix__) || (defined(__APPLE__) && defined(__MACH__))
+-	#include <unistd.h>
+-#endif
+-
+ #include "../common/instruction.h"
+ #include "../common/opcode.h"
+ 
+-/* 'setjmp' is dreadfully slow on macOS (and presumably the BSDs),
+-   so use 'sigsetjmp' instead if it is available. */
+-#if defined(_POSIX_VERSION) && _POSIX_VERSION >= 200112L
+-	#define clown68000_jmp_buf sigjmp_buf
+-	#define clown68000_setjmp(env) sigsetjmp(env, 0)
+-	#define clown68000_longjmp(env, val) siglongjmp(env, val)
+-#else
+-	#define clown68000_jmp_buf jmp_buf
+-	#define clown68000_setjmp(env) setjmp(env)
+-	#define clown68000_longjmp(env, val) longjmp(env, val)
+-#endif
+-
+ enum
+ {
+ 	CONDITION_CODE_CARRY_BIT    = 0,
+@@ -118,11 +100,10 @@
+ 	const Clown68000_ReadWriteCallbacks *callbacks;
+ 	cc_u8f cycles_left_in_instruction;
+ 	cc_u32f cycles_done;
+-	struct
+-	{
+-		clown68000_jmp_buf context;
+-		cc_u16f vector_offset;
+-	} exception;
++	/* Set when an exception cuts the current instruction or interrupt short, after the exception itself has been processed.
++	   Everything up to the instruction loop must then return without touching the bus, the registers, or the cycle count.
++	   This has to be checked after any word or longword access, unless the address is known to be even. */
++	cc_bool instruction_aborted;
+ 	SplitOpcode opcode;
+ 	cc_u32f operation_size, msb_bit_index;
+ 	DecodedAddressMode source_decoded_address_mode, destination_decoded_address_mode;
+@@ -181,18 +162,24 @@
+ 
+ 	/* TODO: I've heard that the exception should occur after the read is completed. */
+ 	if ((address & 1) != 0)
++	{
+ 		Group0Exception(stuff, 3, address, cc_true);
++		return 0;
++	}
+ 
+ 	return callbacks->read_callback(callbacks->user_data, (address / 2) & 0x7FFFFF, cc_true, cc_true, stuff->cycles_done, &stuff->terminate_early);
+ }
+ 
++/* Both halves of a longword are equally aligned: if the first raises an exception, then the second must not be accessed. */
++
+ static cc_u32f ReadLongWord(Stuff *stuff, cc_u32f address)
+ {
+ 	cc_u32f value;
+ 
+ 	value = 0;
+ 	value |= (cc_u32f)ReadWord(stuff, address + 0) << 16;
+-	value |= (cc_u32f)ReadWord(stuff, address + 2) << 0;
++	if ((address & 1) == 0)
++		value |= (cc_u32f)ReadWord(stuff, address + 2) << 0;
+ 
+ 	return value;
+ }
+@@ -204,7 +191,8 @@
+ 
+ 	value = 0;
+ 	value |= (cc_u32f)ReadWord(stuff, address + 2) << 0;
+-	value |= (cc_u32f)ReadWord(stuff, address + 0) << 16;
++	if ((address & 1) == 0)
++		value |= (cc_u32f)ReadWord(stuff, address + 0) << 16;
+ 
+ 	return value;
+ }
+@@ -226,7 +214,10 @@
+ 
+ 	/* TODO: I've heard that the exception should occur after the write is completed. */
+ 	if ((address & 1) != 0)
++	{
+ 		Group0Exception(stuff, 3, address, cc_false);
++		return;
++	}
+ 
+ 	callbacks->write_callback(callbacks->user_data, (address / 2) & 0x7FFFFF, cc_true, cc_true, stuff->cycles_done, &stuff->terminate_early, value & 0xFFFF);
+ }
+@@ -234,14 +225,16 @@
+ static void WriteLongWord(Stuff *stuff, cc_u32f address, cc_u32f value)
+ {
+ 	WriteWord(stuff, address + 0, value >> 16);
+-	WriteWord(stuff, address + 2, value >> 0);
++	if ((address & 1) == 0)
++		WriteWord(stuff, address + 2, value >> 0);
+ }
+ 
+ /* Used for pre-decrement and stack. */
+ static void WriteLongWordBackwards(Stuff *stuff, cc_u32f address, cc_u32f value)
+ {
+ 	WriteWord(stuff, address + 2, value >> 0);
+-	WriteWord(stuff, address + 0, value >> 16);
++	if ((address & 1) == 0)
++		WriteWord(stuff, address + 0, value >> 16);
+ }
+ 
+ /* Supervisor mode */
+@@ -311,6 +304,8 @@
+ 
+ 	DecrementAddressRegister(state, 7, 4);
+ 	WriteLongWordBackwards(stuff, state->address_registers[7], state->program_counter);
++	if (stuff->instruction_aborted)
++		return;
+ 	DecrementAddressRegister(state, 7, 2);
+ 	WriteWord(stuff, state->address_registers[7], copy_status_register);
+ 
+@@ -321,8 +316,9 @@
+ 
+ static void Group1Or2Exception(Stuff *stuff, cc_u16f vector_offset)
+ {
+-	stuff->exception.vector_offset = vector_offset;
+-	clown68000_longjmp(stuff->exception.context, 2);
++	stuff->state->program_counter = stuff->starting_program_counter;
++	DoInterrupt(stuff, vector_offset);
++	stuff->instruction_aborted = cc_true;
+ }
+ 
+ static void Group0Exception(Stuff *stuff, cc_u16f vector_offset, cc_u32f access_address, cc_bool is_a_read)
+@@ -337,6 +333,8 @@
+ 	else
+ 	{
+ 		DoInterrupt(stuff, vector_offset);
++		if (stuff->instruction_aborted)
++			return;
+ 
+ 		/* Push extra information to the stack. */
+ 		DecrementAddressRegister(state, 7, 2);
+@@ -349,7 +347,7 @@
+ 		WriteWord(stuff, state->address_registers[7], (state->instruction_register & 0xFFE0) | (is_a_read << 4) | 0xE);
+ 	}
+ 
+-	clown68000_longjmp(stuff->exception.context, 1);
++	stuff->instruction_aborted = cc_true;
+ }
+ 
+ /* Misc. utility */
+@@ -1361,6 +1359,8 @@
+ 
+ 	DecrementAddressRegister(state, 7, 4);
+ 	WriteLongWordBackwards(stuff, state->address_registers[7], address_register_contents);
++	if (stuff->instruction_aborted)
++		return;
+ 
+ 	/* Copy stack pointer to address register */
+ 	state->address_registers[stuff->opcode.primary_register] = state->address_registers[7];
+@@ -1377,6 +1377,9 @@
+ 
+ 	const cc_u32l address_register_contents = state->address_registers[stuff->opcode.primary_register];
+ 	const cc_u32l value = ReadLongWord(stuff, address_register_contents);
++
++	if (stuff->instruction_aborted)
++		return;
+ 
+ 	state->address_registers[7] = address_register_contents;
+ 	IncrementAddressRegister(state, 7, 4);
+@@ -1427,6 +1430,8 @@
+ 
+ 	DecrementAddressRegister(state, 7, 4);
+ 	WriteLongWordBackwards(stuff, state->address_registers[7], stuff->source_value);
++	if (stuff->instruction_aborted)
++		return;
+ 
+ 	stuff->cycles_left_in_instruction = 12;
+ 	LEAPEAInstructionExecutionTime(stuff);
+@@ -1514,12 +1519,17 @@
+ 
+ 	const cc_u16f new_status = ReadWord(stuff, state->address_registers[7]) & STATUS_REGISTER_MASK;
+ 
++	if (stuff->instruction_aborted)
++		return;
++
+ 	IncrementAddressRegister(state, 7, 2);
+ 	state->program_counter = ReadLongWord(stuff, state->address_registers[7]);
+ 	IncrementAddressRegister(state, 7, 4);
+ 
+ 	SetStatusRegister(stuff, new_status);
+ 	ProgramCounterChanged(stuff);
++	if (stuff->instruction_aborted)
++		return;
+ 
+ 	stuff->cycles_left_in_instruction += 16;
+ }
+@@ -1528,10 +1538,17 @@
+ {
+ 	Clown68000_State* const state = stuff->state;
+ 
+-	state->program_counter = ReadLongWord(stuff, state->address_registers[7]);
++	const cc_u32f program_counter = ReadLongWord(stuff, state->address_registers[7]);
++
++	if (stuff->instruction_aborted)
++		return;
++
++	state->program_counter = program_counter;
+ 	IncrementAddressRegister(state, 7, 4);
+ 
+ 	ProgramCounterChanged(stuff);
++	if (stuff->instruction_aborted)
++		return;
+ 
+ 	stuff->cycles_left_in_instruction += 12;
+ }
+@@ -1548,13 +1565,20 @@
+ {
+ 	Clown68000_State* const state = stuff->state;
+ 
++	cc_u32f program_counter;
++
+ 	state->status_register &= ~CONDITION_CODE_REGISTER_MASK;
+ 	state->status_register |= ReadByte(stuff, state->address_registers[7] + 1) & CONDITION_CODE_REGISTER_MASK;
+ 	IncrementAddressRegister(state, 7, 2);
+-	state->program_counter = ReadLongWord(stuff, state->address_registers[7]);
++	program_counter = ReadLongWord(stuff, state->address_registers[7]);
++	if (stuff->instruction_aborted)
++		return;
++	state->program_counter = program_counter;
+ 	IncrementAddressRegister(state, 7, 4);
+ 
+ 	ProgramCounterChanged(stuff);
++	if (stuff->instruction_aborted)
++		return;
+ 
+ 	stuff->cycles_left_in_instruction += 16;
+ }
+@@ -1566,6 +1590,8 @@
+ 	state->program_counter = stuff->source_value;
+ 
+ 	ProgramCounterChanged(stuff);
++	if (stuff->instruction_aborted)
++		return;
+ 
+ 	stuff->cycles_left_in_instruction = 8;
+ 
+@@ -1614,8 +1640,12 @@
+ 
+ 	/* According to SingleStepTests, this needs to be done first. */
+ 	Action_JMP(stuff);
++	if (stuff->instruction_aborted)
++		return;
+ 	DecrementAddressRegister(state, 7, 4);
+ 	WriteLongWordBackwards(stuff, state->address_registers[7], program_counter);
++	if (stuff->instruction_aborted)
++		return;
+ 
+ 	stuff->cycles_left_in_instruction += 8;
+ }
+@@ -1734,12 +1764,17 @@
+ 				/* Memory to register */
+ 				if (is_longword)
+ 				{
+-					state->data_registers[i] = ReadLongWord(stuff, memory_address);
++					const cc_u32f value = ReadLongWord(stuff, memory_address);
++					if (stuff->instruction_aborted)
++						return;
++					state->data_registers[i] = value;
+ 				}
+ 				else
+ 				{
+-					state->data_registers[i] = ReadWord(stuff, memory_address);
+-					state->data_registers[i] = CC_SIGN_EXTEND_ULONG(15, state->data_registers[i]);
++					const cc_u32f value = ReadWord(stuff, memory_address);
++					if (stuff->instruction_aborted)
++						return;
++					state->data_registers[i] = CC_SIGN_EXTEND_ULONG(15, value);
+ 				}
+ 			}
+ 			else
+@@ -1749,6 +1784,9 @@
+ 					write_function(stuff, memory_address + address_delta, state->address_registers[7 - i]);
+ 				else
+ 					write_function(stuff, memory_address, state->data_registers[i]);
++
++				if (stuff->instruction_aborted)
++					return;
+ 			}
+ 
+ 			memory_address += address_delta;
+@@ -1770,12 +1808,17 @@
+ 				/* Memory to register */
+ 				if (is_longword)
+ 				{
+-					state->address_registers[i] = ReadLongWord(stuff, memory_address);
++					const cc_u32f value = ReadLongWord(stuff, memory_address);
++					if (stuff->instruction_aborted)
++						return;
++					state->address_registers[i] = value;
+ 				}
+ 				else
+ 				{
+-					state->address_registers[i] = ReadWord(stuff, memory_address);
+-					state->address_registers[i] = CC_SIGN_EXTEND_ULONG(15, state->address_registers[i]) & 0xFFFFFFFF;
++					const cc_u32f value = ReadWord(stuff, memory_address);
++					if (stuff->instruction_aborted)
++						return;
++					state->address_registers[i] = CC_SIGN_EXTEND_ULONG(15, value) & 0xFFFFFFFF;
+ 				}
+ 			}
+ 			else
+@@ -1785,6 +1828,9 @@
+ 					write_function(stuff, memory_address + address_delta, state->data_registers[7 - i]);
+ 				else
+ 					write_function(stuff, memory_address, state->address_registers[i]);
++
++				if (stuff->instruction_aborted)
++					return;
+ 			}
+ 
+ 			memory_address += address_delta;
+@@ -1818,6 +1864,9 @@
+ 		DoInterrupt(stuff, 6);
+ 	}
+ 
++	if (stuff->instruction_aborted)
++		return;
++
+ 	stuff->cycles_left_in_instruction += 6;
+ }
+ 
+@@ -1844,6 +1893,8 @@
+ 	IncrementProgramCounter(state, CC_SIGN_EXTEND_ULONG(7, stuff->opcode.raw));
+ 
+ 	ProgramCounterChanged(stuff);
++	if (stuff->instruction_aborted)
++		return;
+ 
+ 	stuff->cycles_left_in_instruction += 6;
+ }
+@@ -1855,6 +1906,8 @@
+ 	IncrementProgramCounter(state, CC_SIGN_EXTEND_ULONG(15, stuff->source_value) - 2);
+ 
+ 	ProgramCounterChanged(stuff);
++	if (stuff->instruction_aborted)
++		return;
+ 
+ 	stuff->cycles_left_in_instruction += 2;
+ }
+@@ -1865,7 +1918,11 @@
+ 
+ 	DecrementAddressRegister(state, 7, 4);
+ 	WriteLongWordBackwards(stuff, state->address_registers[7], state->program_counter);
++	if (stuff->instruction_aborted)
++		return;
+ 	Action_BRA_SHORT(stuff);
++	if (stuff->instruction_aborted)
++		return;
+ 
+ 	stuff->cycles_left_in_instruction += 8;
+ }
+@@ -1876,7 +1933,11 @@
+ 
+ 	DecrementAddressRegister(state, 7, 4);
+ 	WriteLongWordBackwards(stuff, state->address_registers[7], state->program_counter);
++	if (stuff->instruction_aborted)
++		return;
+ 	Action_BRA_WORD(stuff);
++	if (stuff->instruction_aborted)
++		return;
+ 
+ 	stuff->cycles_left_in_instruction += 8;
+ }
+@@ -1913,6 +1974,9 @@
+ 			Action_BRA_WORD(stuff);
+ 		else
+ 			stuff->cycles_left_in_instruction += 6;
++
++		if (stuff->instruction_aborted)
++			return;
+ 
+ 		state->data_registers[stuff->opcode.primary_register] &= ~0xFFFFul;
+ 		state->data_registers[stuff->opcode.primary_register] |= loop_counter & 0xFFFF;
+@@ -2387,23 +2451,21 @@
+ 
+ 	stuff.state = state;
+ 	stuff.callbacks = callbacks;
++	stuff.instruction_aborted = cc_false;
+ 
+-	if (!clown68000_setjmp(stuff.exception.context))
+-	{
+-		state->halted = cc_false;
+-		state->stopped = cc_false;
+-		state->pending_interrupt = 0; /* TODO: Does a reset actually clear the pending interrupt? */
++	state->halted = cc_false;
++	state->stopped = cc_false;
++	state->pending_interrupt = 0; /* TODO: Does a reset actually clear the pending interrupt? */
+ 
+-		/* Disable trace mode. */
+-		state->status_register &= ~STATUS_TRACE;
+-		/* Set interrupt mask to 7 */
+-		state->status_register |= 0x0700;
+-		/* Set supervisor bit */
+-		SetSupervisorMode(state, cc_true);
++	/* Disable trace mode. */
++	state->status_register &= ~STATUS_TRACE;
++	/* Set interrupt mask to 7 */
++	state->status_register |= 0x0700;
++	/* Set supervisor bit */
++	SetSupervisorMode(state, cc_true);
+ 
+-		state->address_registers[7] = ReadLongWord(&stuff, 0);
+-		state->program_counter = ReadLongWord(&stuff, 4);
+-	}
++	state->address_registers[7] = ReadLongWord(&stuff, 0);
++	state->program_counter = ReadLongWord(&stuff, 4);
+ }
+ 
+ void Clown68000_Interrupt(Clown68000_State *state, cc_u16f level)
+@@ -2412,6 +2474,13 @@
+ 	state->pending_interrupt = level;
+ }
+ 
++/* Exceptions are rare. A compiler that is not told so takes the instructions below for cold code, and does not inline them. */
++#ifdef __GNUC__
++	#define INSTRUCTION_ABORTED __builtin_expect(stuff.instruction_aborted, 0)
++#else
++	#define INSTRUCTION_ABORTED stuff.instruction_aborted
++#endif
++
+ cc_u32f Clown68000_DoCycles(Clown68000_State *state, const Clown68000_ReadWriteCallbacks *callbacks, const cc_u32f cycles_to_do)
+ {
+ 	Stuff stuff;
+@@ -2419,35 +2488,13 @@
+ 	if (state->halted)
+ 		return cycles_to_do;
+ 
+-	/* Initialise closure and exception stuff. */
++	/* Initialise closure stuff. */
+ 	stuff.state = state;
+ 	stuff.callbacks = callbacks;
+ 	stuff.cycles_left_in_instruction = 0;
+ 	stuff.cycles_done = 0;
+ 	stuff.terminate_early = cc_false;
+ 
+-	/* Normally, this would go in the instruction loop, but we want to call this as rarely
+-		as possible (for efficiency's sake), so we call it outside the loop instead. */
+-	switch (clown68000_setjmp(stuff.exception.context))
+-	{
+-		default:
+-			CC_UNREACHABLE;
+-			/* Fallthrough */
+-		case 0:
+-			break;
+-
+-		case 1:
+-			/* Group 0 exception. */
+-			/* Handled elsewhere. */
+-			break;
+-
+-		case 2:
+-			/* Group 1/2 exception. */
+-			state->program_counter = stuff.starting_program_counter;
+-			DoInterrupt(&stuff, stuff.exception.vector_offset);
+-			break;
+-	}
+-
+ 	while ((stuff.cycles_done += stuff.cycles_left_in_instruction) < cycles_to_do && !stuff.terminate_early)
+ 	{
+ 		/* Latch pending interrupt, to approximate the latency that Sesame Street: Counting Cafe depends on. */
+@@ -2455,14 +2502,21 @@
+ 
+ 		stuff.cycles_left_in_instruction = 4;
+ 		stuff.starting_program_counter = state->program_counter;
++		stuff.instruction_aborted = cc_false;
+ 
+ 		if (!state->stopped)
+ 		{
+ 			/* Process next instruction. */
+ 
+ 			/* Figure out which instruction this is. */
+-			const Instruction instruction = DecodeOpcode(&stuff.opcode, ReadWord(&stuff, state->program_counter));
++			const cc_u32f opcode = ReadWord(&stuff, state->program_counter);
++			Instruction instruction;
+ 
++			if (INSTRUCTION_ABORTED)
++				continue;
++
++			instruction = DecodeOpcode(&stuff.opcode, opcode);
++
+ 			/* We already pre-fetched the instruction, so just advance past it. */
+ 			state->instruction_register = stuff.opcode.raw;
+ 			IncrementProgramCounter(state, 2);
+@@ -2474,8 +2528,20 @@
+ 					CC_UNREACHABLE;
+ 					break;
+ 
++				/* Have the microcode leave the switch when one of these aborts the instruction. Decoding an address mode cannot
++				   (it only reads from the program counter, which is even here), and nothing follows the other actions that can. */
++				#define SupervisorCheck(STUFF) SupervisorCheck(STUFF); if (INSTRUCTION_ABORTED) break
++				#define ReadSource(STUFF) ReadSource(STUFF); if (INSTRUCTION_ABORTED) break
++				#define ReadDestination(STUFF) ReadDestination(STUFF); if (INSTRUCTION_ABORTED) break
++				#define WriteDestination(STUFF) WriteDestination(STUFF); if (INSTRUCTION_ABORTED) break
++				#define Action_DIVS(STUFF) Action_DIVS(STUFF); if (INSTRUCTION_ABORTED) break
++				#define Action_DIVU(STUFF) Action_DIVU(STUFF); if (INSTRUCTION_ABORTED) break
+ 				#include "microcode.c"
+ 			}
++
++			/* This also skips the interrupt check, so a pending interrupt is taken after the exception handler's first instruction. */
++			if (INSTRUCTION_ABORTED)
++				continue;
+ 		}
+ 
+ 		/* TODO: Does this occur before or after instruction processing? Apparently a Sesame Street game depends on a one-instruction latency.
+@@ -2486,6 +2552,8 @@
+ 			state->stopped = cc_false;
+ 
+ 			DoInterrupt(&stuff, 24 + pending_interrupt);
++			if (INSTRUCTION_ABORTED)
++				continue;
+ 
+ 			/* TODO: Integrate this into the exception logic, and give all exceptions proper durations. */
+ 			/* TODO: Didn't James Groth mention that this should be 24 in one of his blog posts? */

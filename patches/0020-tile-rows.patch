@@ -1,0 +1,263 @@
+--- a/source/vdp.c
++++ b/source/vdp.c
+@@ -450,50 +450,176 @@
+ 	}
+ }
+ 
+-static void RenderTilePair(const VDP* const vdp, const cc_u16f pixel_y_in_plane, const cc_u32f vram_address, const cc_u32f base_tile_vram_address, cc_u8l** const metapixels_pointer_pointer, const BlitLookup* const blit_lookup_list)
+-{
+-	const VDP_State* const state = &vdp->state;
+-
++/* Where possible, pixels are drawn as groups of four or eight: the bytes of an integer. */
++#ifndef VDP_PIXEL_GROUP
++	#if defined(__STDC_VERSION__) && __STDC_VERSION__ >= 199901L
++		#define VDP_PIXEL_GROUP unsigned long long
++	#else
++		#define VDP_PIXEL_GROUP unsigned long
++	#endif
++#endif
++
++typedef VDP_PIXEL_GROUP PixelGroup;
++
++#define PIXELS_PER_GROUP sizeof(PixelGroup)
++#define ALL_PIXELS(VALUE) ((PixelGroup)-1 / 0xFF * (VALUE))
++
++static PixelGroup LoadPixels(const cc_u8l* const pixels)
++{
++	PixelGroup group;
++	memcpy(&group, pixels, sizeof(group));
++	return group;
++}
++
++static void StorePixels(cc_u8l* const pixels, const PixelGroup group)
++{
++	memcpy(pixels, &group, sizeof(group));
++}
++
++/* Gives each of the leftmost pixels of a tile's row a byte of its own. This is the only place where the host's endianness matters. */
++static PixelGroup UnpackPixels(const cc_u32f row)
++{
++	const PixelGroup one = 1;
++
++	PixelGroup group = row;
++	cc_u8l lowest_byte_is_first;
++
++	group = (group | (group << 16)) & ((PixelGroup)-1 / 0x10001);
++	group = (group | (group << 8)) & ((PixelGroup)-1 / 0x101);
++	group = (group | (group << 4)) & ALL_PIXELS(0xF);
++
++	/* Compilers know the outcome of this. */
++	memcpy(&lowest_byte_is_first, &one, 1);
++
++	if (!lowest_byte_is_first)
++	{
++		PixelGroup reversed = 0;
++		cc_u8f i;
++
++		for (i = 0; i < PIXELS_PER_GROUP; ++i)
++			reversed |= ((group >> (i * 8)) & 0xFF) << ((PIXELS_PER_GROUP - 1 - i) * 8);
++
++		return reversed;
++	}
++
++	return group;
++}
++
++/* Sets bit 4 of each pixel that is not transparent. */
++static PixelGroup GetOpaquePixels(const PixelGroup pixels)
++{
++	return ((pixels & ALL_PIXELS(0xF)) + ALL_PIXELS(0xF)) & ALL_PIXELS(0x10);
++}
++
++/* Replaces bits 0 to 6 of each pixel that has bit 4 set in 'mask'. */
++static PixelGroup ReplacePixels(const PixelGroup old_pixels, const PixelGroup new_pixels, const PixelGroup mask)
++{
++	return old_pixels ^ ((old_pixels ^ new_pixels) & ((mask << 3) - (mask >> 4)));
++}
++
++/* Draws pixels on top of others like 'blit_lookup.normal' does, except that the not-shadowed flag is left alone.
++   This relies on only opaque pixels having the priority flag, which is not so once a layer has been forced. */
++static PixelGroup BlitPixels(const PixelGroup old_pixels, const PixelGroup new_pixels)
++{
++	/* A pixel with priority is only covered by another. */
++	return ReplacePixels(old_pixels, new_pixels, GetOpaquePixels(new_pixels) & ~((old_pixels & ~new_pixels) >> 2));
++}
++
++/* Returns the row with the leftmost pixel in the lowest nybble. */
++static cc_u32f ReadTileRow(const VDP_State* const state, const cc_u32f address, const cc_bool x_flip)
++{
++	cc_u32f row;
++
++	if (state->extended_vram_enabled)
++	{
++		cc_u8f i;
++
++		row = 0;
++
++		for (i = 0; i < 4; ++i)
++			row |= (cc_u32f)ReadVRAM(state, (address + i) ^ 1) << (i * 8);
++	}
++	else
++	{
++		/* Compilers turn this into a single access if the host allows it. */
++		const cc_u8l* const bytes = &state->vram[address & 0xFFFC];
++
++		row = (cc_u32f)bytes[0] | ((cc_u32f)bytes[1] << 8) | ((cc_u32f)bytes[2] << 16) | ((cc_u32f)bytes[3] << 24);
++	}
++
++	if (x_flip)
++		return ((row & 0xFF) << 24) | ((row & 0xFF00) << 8) | ((row >> 8) & 0xFF00) | ((row >> 24) & 0xFF);
++	else
++		return ((row & 0x0F0F0F0F) << 4) | ((row >> 4) & 0x0F0F0F0F);
++}
++
++/* The tiles that a plane has on a scanline. */
++typedef struct TileList
++{
++	cc_u16l total;
++	/* One more tile pair than is visible, as the first and last may be partially so. */
++	cc_u16l metadata[(SCANLINE_WIDTH_IN_TILE_PAIRS + 1) * TILE_PAIR_COUNT];
++	cc_u8l pixel_y_in_tile[(SCANLINE_WIDTH_IN_TILE_PAIRS + 1) * TILE_PAIR_COUNT];
++} TileList;
++
++static void AddTilePair(TileList* const tiles, const VDP_State* const state, const cc_u32f vram_address, const cc_u8f pixel_y_in_tile)
++{
++	cc_u8f i;
++
++	for (i = 0; i < TILE_PAIR_COUNT; ++i)
++	{
++		tiles->metadata[tiles->total] = READ_VRAM_WORD(state, vram_address + i * 2);
++		tiles->pixel_y_in_tile[tiles->total] = (cc_u8l)pixel_y_in_tile;
++		++tiles->total;
++	}
++}
++
++static void RenderTiles(const VDP_State* const state, const TileList* const tiles, const cc_u32f base_tile_vram_address, cc_u8l* const metapixels, const BlitLookup* const blit_lookup_list)
++{
++	const cc_bool layer_forced = state->debug.forced_layer != 0;
+ 	const cc_u8f tile_height_shift = GET_TILE_HEIGHT_SHIFT(state);
+-	const cc_u8f tile_height_mask = (1 << tile_height_shift) - 1;
+-	const cc_u8f pixel_y_in_tile_unflipped = pixel_y_in_plane & tile_height_mask;
+-
+-	cc_u8l *metapixels_pointer = *metapixels_pointer_pointer;
+-	cc_u8f i;
+-
+-	for (i = 0; i < TILE_PAIR_COUNT; ++i)
+-	{
+-		const cc_u16f word_vram_address = vram_address + i * 2;
+-		const cc_u16f word = READ_VRAM_WORD(state, word_vram_address);
+-		const cc_u8f x_flip = -(cc_u8f)VDP_GetTileXFlip(word);
+-		const cc_u8f y_flip = -(cc_u8f)VDP_GetTileYFlip(word);
++	const cc_u8f tile_height_mask = GET_TILE_HEIGHT_MASK(state);
++	const cc_u16f total = tiles->total;
++
++	cc_u8l *metapixels_pointer = metapixels;
++	cc_u16f i;
++
++	for (i = 0; i < total; ++i, metapixels_pointer += TILE_WIDTH)
++	{
++		const cc_u16f metadata = tiles->metadata[i];
+ 
+ 		/* Get the Y coordinate of the pixel in the tile */
+-		const cc_u8f pixel_y_in_tile = pixel_y_in_tile_unflipped ^ (tile_height_mask & y_flip);
+-
+-		/* Get raw tile data that contains the desired metapixel */
+-		const cc_u32f tile_row_vram_address = base_tile_vram_address + TILE_Y_INDEX_TO_TILE_BYTE_INDEX((VDP_GetTileIndex(word) << tile_height_shift) + pixel_y_in_tile);
+-
+-		const cc_u8f byte_index_xor = 1 ^ (3 & x_flip);
+-		const cc_u8f nybble_shift_2 = 4 & x_flip;
+-		const cc_u8f nybble_shift_1 = 4 ^ nybble_shift_2;
+-
+-		const BlitLookupLower* const blit_lookup = &blit_lookup_list->lower[(word >> 9) & 0x70];
++		const cc_u8f pixel_y_in_tile = tiles->pixel_y_in_tile[i] ^ (VDP_GetTileYFlip(metadata) ? tile_height_mask : 0);
++
++		/* Get raw tile data that contains the desired metapixels */
++		const cc_u32f tile_row_vram_address = base_tile_vram_address + TILE_Y_INDEX_TO_TILE_BYTE_INDEX((VDP_GetTileIndex(metadata) << tile_height_shift) + pixel_y_in_tile);
++		const cc_u32f tile_row = ReadTileRow(state, tile_row_vram_address, VDP_GetTileXFlip(metadata));
++
++		const cc_u8f metapixel_high_bits = (metadata >> 9) & 0x70;
+ 
+ 		cc_u8f j;
+ 
+-		for (j = 0; j < TILE_WIDTH / 2; ++j)
+-		{
+-			const cc_u8f byte = ReadVRAM(state, (tile_row_vram_address + j) ^ byte_index_xor);
+-
+-			*metapixels_pointer = blit_lookup[(byte >> nybble_shift_1) & 0xF].pixels[*metapixels_pointer];
+-			++metapixels_pointer;
+-			*metapixels_pointer = blit_lookup[(byte >> nybble_shift_2) & 0xF].pixels[*metapixels_pointer];
+-			++metapixels_pointer;
+-		}
+-	}
+-
+-	*metapixels_pointer_pointer = metapixels_pointer;
++		if (layer_forced)
++		{
++			const BlitLookupLower* const blit_lookup = &blit_lookup_list->lower[metapixel_high_bits];
++
++			for (j = 0; j < TILE_WIDTH; ++j)
++				metapixels_pointer[j] = blit_lookup[(tile_row >> (j * 4)) & 0xF].pixels[metapixels_pointer[j]];
++		}
++		else if (tile_row != 0)
++		{
++			/* Priority cancels shadow, even where the tile is transparent. */
++			const PixelGroup not_shadowed = ALL_PIXELS((metapixel_high_bits & 0x40) << 1);
++
++			for (j = 0; j < TILE_WIDTH; j += PIXELS_PER_GROUP)
++				StorePixels(&metapixels_pointer[j], BlitPixels(LoadPixels(&metapixels_pointer[j]), UnpackPixels(tile_row >> (j * 4)) | ALL_PIXELS(metapixel_high_bits)) | not_shadowed);
++		}
++		else if ((metapixel_high_bits & 0x40) != 0)
++		{
++			for (j = 0; j < TILE_WIDTH; j += PIXELS_PER_GROUP)
++				StorePixels(&metapixels_pointer[j], LoadPixels(&metapixels_pointer[j]) | ALL_PIXELS(0x80));
++		}
++	}
+ }
+ 
+ static void RenderScrollingPlane(const VDP* const vdp, const cc_u8f start, const cc_u8f end, const cc_u16f scanline, const cc_u8f plane_index, const cc_u16f plane_x_offset, cc_u8l* const metapixels, const BlitLookup* const blit_lookup_list)
+@@ -508,9 +634,11 @@
+ 
+ 	const cc_u16f tile_height_shift = GET_TILE_HEIGHT_SHIFT(state);
+ 
+-	cc_u8l *metapixels_pointer = &metapixels[start * TILE_PAIR_WIDTH];
++	TileList tiles;
+ 
+ 	cc_u8f i;
++
++	tiles.total = 0;
+ 
+ 	/* Note that we do an extra tile here. */
+ 	for (i = start; i <= end && i < SCANLINE_WIDTH_IN_TILE_PAIRS + 1; ++i)
+@@ -531,8 +659,10 @@
+ 		const cc_u16f tile_y = (pixel_y_in_plane >> tile_height_shift) & plane_height_bitmask;
+ 		const cc_u32f vram_address = plane_address + ((tile_y << plane_pitch_shift) + tile_x) * 2;
+ 
+-		RenderTilePair(vdp, pixel_y_in_plane, vram_address, base_tile_vram_address, &metapixels_pointer, blit_lookup_list);
+-	}
++		AddTilePair(&tiles, state, vram_address, pixel_y_in_plane & GET_TILE_HEIGHT_MASK(state));
++	}
++
++	RenderTiles(state, &tiles, base_tile_vram_address, &metapixels[start * TILE_PAIR_WIDTH], blit_lookup_list);
+ }
+ 
+ static void RenderWindowPlane(const VDP* const vdp, const cc_u8f start, const cc_u8f end, const cc_u16f scanline, cc_u8l* const metapixels, const BlitLookup* const blit_lookup_list)
+@@ -547,13 +677,16 @@
+ 	const cc_u32f vram_address_base = GetWindowPlaneTableAddress(state) + (tile_y << plane_pitch_shift) * 2;
+ 	const cc_u16f tile_x_base = (0 - WIDESCREEN_X_OFFSET_TILES(vdp)) & plane_width_bitmask;
+ 
+-	cc_u8l *metapixels_pointer = &metapixels[start * TILE_PAIR_WIDTH];
++	TileList tiles;
+ 
+ 	cc_u8f i;
+ 
+-	/* Render tiles */
++	tiles.total = 0;
++
+ 	for (i = start; i < end && i < SCANLINE_WIDTH_IN_TILE_PAIRS; ++i)
+-		RenderTilePair(vdp, scanline, vram_address_base + ((tile_x_base + i * TILE_PAIR_COUNT) & plane_width_bitmask) * 2, base_tile_vram_address, &metapixels_pointer, blit_lookup_list);
++		AddTilePair(&tiles, state, vram_address_base + ((tile_x_base + i * TILE_PAIR_COUNT) & plane_width_bitmask) * 2, scanline & GET_TILE_HEIGHT_MASK(state));
++
++	RenderTiles(state, &tiles, base_tile_vram_address, &metapixels[start * TILE_PAIR_WIDTH], blit_lookup_list);
+ }
+ 
+ static void UpdateSpriteCache(VDP* const vdp)

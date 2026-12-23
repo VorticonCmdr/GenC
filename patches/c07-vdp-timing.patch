@@ -1,0 +1,481 @@
+--- a/source/bus-common.h
++++ b/source/bus-common.h
+@@ -38,6 +38,11 @@
+ 
+ 	VDP_H40_DMA_BYTES_PER_LINE_DISPLAY_ON = 18, /* TODO: Figure out how this number is determined. */
+ 	VDP_H40_DMA_BYTES_PER_LINE_DISPLAY_OFF = (VDP_CYCLES_H40_PER_LINE / 4) - VDP_REFRESH_CYCLES_H40_DISPLAY_OFF,
++	/* TODO: Check these. They are from memory of the DMA table in the 'Genesis Software Manual', except that it says 205 for blanking (167 for H32), like for the above. */
++	VDP_H40_FILL_BYTES_PER_LINE_DISPLAY_ON = 17,
++	VDP_H40_FILL_BYTES_PER_LINE_DISPLAY_OFF = 204,
++	VDP_H40_COPY_BYTES_PER_LINE_DISPLAY_ON = 9,
++	VDP_H40_COPY_BYTES_PER_LINE_DISPLAY_OFF = 102,
+ 
+ 	VDP_CYCLES_H32_LEFT_BLANKING = 48,
+ 	VDP_CYCLES_H32_LEFT_BORDER = 26,
+@@ -55,6 +60,10 @@
+ 
+ 	VDP_H32_DMA_BYTES_PER_LINE_DISPLAY_ON = 16, /* TODO: Figure out how this number is determined. */
+ 	VDP_H32_DMA_BYTES_PER_LINE_DISPLAY_OFF = (VDP_CYCLES_H32_PER_LINE / 4) - VDP_REFRESH_CYCLES_H32_DISPLAY_OFF,
++	VDP_H32_FILL_BYTES_PER_LINE_DISPLAY_ON = 15,
++	VDP_H32_FILL_BYTES_PER_LINE_DISPLAY_OFF = 166,
++	VDP_H32_COPY_BYTES_PER_LINE_DISPLAY_ON = 8,
++	VDP_H32_COPY_BYTES_PER_LINE_DISPLAY_OFF = 83,
+ 
+ 	VDP_LINES_BOTTOM_BLANKING = 3,
+ 	VDP_LINES_VERTICAL_SYNC = 3,
+@@ -81,7 +90,7 @@
+ 		SyncCPUState z80;
+ 		Sync_Temporary mcd_m68k;
+ 		SyncCPUState mcd_m68k_irq3;
+-		SyncCPUState vdp_dma_transfer;
++		SyncState vdp;
+ 		SyncState fm;
+ 		SyncState psg;
+ 		SyncState pcm;
+--- a/source/bus-main-m68k.c
++++ b/source/bus-main-m68k.c
+@@ -171,42 +171,62 @@
+ 	return clownmdemu->state.mega_cd.cd_inserted || clownmdemu->configuration.cd_add_on_enabled;
+ }
+ 
+-static cc_u16f GetDMATransferBytesPerScanline(ClownMDEmu* const clownmdemu)
++/* How many bytes of VRAM, or words of CRAM and VSRAM, the VDP can access during a scanline: for transfers from the 68k's bus, fills, and copies. */
++static const cc_u16l* GetVDPSlotsPerScanline(const ClownMDEmu* const clownmdemu)
+ {
++	static const cc_u16l slots[2][2][3] = {
++		{
++			{VDP_H32_DMA_BYTES_PER_LINE_DISPLAY_ON, VDP_H32_FILL_BYTES_PER_LINE_DISPLAY_ON, VDP_H32_COPY_BYTES_PER_LINE_DISPLAY_ON},
++			{VDP_H32_DMA_BYTES_PER_LINE_DISPLAY_OFF, VDP_H32_FILL_BYTES_PER_LINE_DISPLAY_OFF, VDP_H32_COPY_BYTES_PER_LINE_DISPLAY_OFF}
++		},
++		{
++			{VDP_H40_DMA_BYTES_PER_LINE_DISPLAY_ON, VDP_H40_FILL_BYTES_PER_LINE_DISPLAY_ON, VDP_H40_COPY_BYTES_PER_LINE_DISPLAY_ON},
++			{VDP_H40_DMA_BYTES_PER_LINE_DISPLAY_OFF, VDP_H40_FILL_BYTES_PER_LINE_DISPLAY_OFF, VDP_H40_COPY_BYTES_PER_LINE_DISPLAY_OFF}
++		}
++	};
++
++	const VDP_State* const vdp = &clownmdemu->vdp.state;
++
+ 	/* TODO: Does this actually count the part between the final rendered scanline (224) and V-Int as 'display off'? */
+-	if (clownmdemu->vdp.state.currently_in_vblank || !clownmdemu->vdp.state.display_enabled)
++	return slots[vdp->h40_enabled ? 1 : 0][vdp->currently_in_vblank || !vdp->display_enabled ? 1 : 0];
++}
++
++/* This must be done before anything that the above depends upon changes. */
++void SyncVDP(ClownMDEmu* const clownmdemu, CPUCallbackUserData* const other_state, const CycleMegaDrive target_cycle)
++{
++	/* The 68k may overshoot the end of the frame, but the next frame will do those cycles. */
++	const cc_u32f target = CC_MIN(GetMegaDriveCyclesPerFrame(clownmdemu).cycle, target_cycle.cycle);
++
++	/* The Z80 may be behind the 68k. */
++	if (target <= other_state->sync.vdp.current_cycle)
++		return;
++
++	VDP_DoCycles(&clownmdemu->vdp.state, GetVDPSlotsPerScanline(clownmdemu), GetMegaDriveCyclesPerScanline(clownmdemu).cycle, target - other_state->sync.vdp.current_cycle);
++	other_state->sync.vdp.current_cycle = target;
++}
++
++/* Makes the 68k wait until the VDP no longer needs it to. */
++static void Freeze68k(ClownMDEmu* const clownmdemu, CPUCallbackUserData* const callback_user_data, cc_bool* const terminate_early, const CycleMegaDrive target_cycle)
++{
++	/* When it is the Z80 that got here, there is no 68k emulator loop to stop, and the Z80 is up-to-date. */
++	if (terminate_early != NULL)
+ 	{
+-		/* Blanking */
+-		if (clownmdemu->vdp.state.h40_enabled)
+-			return VDP_H40_DMA_BYTES_PER_LINE_DISPLAY_OFF;
+-		else
+-			return VDP_H32_DMA_BYTES_PER_LINE_DISPLAY_OFF;
++		/* Make the 68k emulator loop bail as soon as possible, so that the CPU will freeze at a near-accurate time. */
++		*terminate_early = cc_true;
++
++		/* Bring the Z80 up-to-date, before we lock its bus. */
++		SyncZ80(clownmdemu, callback_user_data, target_cycle);
+ 	}
+-	else
+-	{
+-		/* Active display */
+-		if (clownmdemu->vdp.state.h40_enabled)
+-			return VDP_H40_DMA_BYTES_PER_LINE_DISPLAY_ON;
+-		else
+-			return VDP_H32_DMA_BYTES_PER_LINE_DISPLAY_ON;
+-	}
++
++	clownmdemu->state.m68k.frozen_by_dma_transfer = cc_true;
+ }
+ 
+-static void VDPDMATransferBeginCallback(void *const user_data, const cc_u32f total_reads, const cc_u32f target_cycle)
++static void VDPDMATransferBeginCallback(void *const user_data, const cc_u32f target_cycle)
+ {
+ 	CPUCallbackUserData* const callback_user_data = (CPUCallbackUserData*)user_data;
+-	ClownMDEmu* const clownmdemu = callback_user_data->clownmdemu;
+-	const CycleMegaDrive cycles_per_scanline = GetMegaDriveCyclesPerScanline(clownmdemu);
+ 
+-	/* Make the 68k emulator loop bail as soon as possible, so that the CPU will freeze at a near-accurate time. */
+-	*callback_user_data->m68k_terminate_early = cc_true;
+-
+-	/* Bring the Z80 up-to-date, before we lock its bus. */
+-	SyncZ80(clownmdemu, callback_user_data, MakeCycleMegaDrive(target_cycle));
+-
+ 	/* For the duration of the DMA transfer, the 68k's bus is in use by the VDP. This freezes the CPU. */
+-	clownmdemu->state.vdp_dma_transfer_countdown = cycles_per_scanline.cycle * total_reads / GetDMATransferBytesPerScanline(clownmdemu);
+-	clownmdemu->state.m68k.frozen_by_dma_transfer = cc_true;
++	Freeze68k(callback_user_data->clownmdemu, callback_user_data, callback_user_data->m68k_terminate_early, MakeCycleMegaDrive(target_cycle));
+ }
+ 
+ static cc_u16f VDPReadCallback(void* const user_data, const cc_u32f address, const cc_u32f target_cycle)
+@@ -243,14 +263,18 @@
+ {
+ 	ClownMDEmu* const clownmdemu = other_state->clownmdemu;
+ 
+-	/* To simulate the CPU being frozen and unfrozen by DMA transfers, we hijack this function. */
++	/* To simulate the CPU being frozen and unfrozen by DMA transfers and a full FIFO, we hijack this function. */
+ 	if (clownmdemu->state.m68k.frozen_by_dma_transfer)
+ 	{
+-		const cc_u32f cycles_to_do = CC_MIN(total_cycles, clownmdemu->state.vdp_dma_transfer_countdown);
++		cc_u32f cycles_to_do;
+ 
+-		clownmdemu->state.vdp_dma_transfer_countdown -= cycles_to_do;
++		SyncVDP(clownmdemu, other_state, MakeCycleMegaDrive(other_state->sync.m68k.current_cycle));
+ 
+-		if (clownmdemu->state.vdp_dma_transfer_countdown == 0)
++		cycles_to_do = CC_MIN(total_cycles, VDP_GetCyclesOf68kWait(&clownmdemu->vdp.state, GetVDPSlotsPerScanline(clownmdemu), GetMegaDriveCyclesPerScanline(clownmdemu).cycle));
++
++		SyncVDP(clownmdemu, other_state, MakeCycleMegaDrive(other_state->sync.m68k.current_cycle + cycles_to_do));
++
++		if (!VDP_Is68kWaiting(&clownmdemu->vdp.state))
+ 		{
+ 			/* Update the Z80 to this point in time. */
+ 			SyncZ80(clownmdemu, other_state, MakeCycleMegaDrive(other_state->sync.m68k.current_cycle + cycles_to_do));
+@@ -821,6 +845,7 @@
+ 				case 4 / 2:
+ 				case 6 / 2:
+ 					/* VDP control port */
++					SyncVDP(clownmdemu, callback_user_data, target_cycle);
+ 					value = VDP_ReadControl(&clownmdemu->vdp);
+ 
+ 					/* Temporary stupid hack: shove the PAL bit in here. */
+@@ -1347,12 +1372,19 @@
+ 				case 0 / 2:
+ 				case 2 / 2:
+ 					/* VDP data port */
++					SyncVDP(clownmdemu, callback_user_data, target_cycle);
+ 					VDP_WriteData(&clownmdemu->vdp, value, frontend_callbacks->colour_updated, frontend_callbacks->user_data);
++
++					/* TODO: Make the Z80 wait too. */
++					if (terminate_early != NULL && VDP_Is68kWaiting(&clownmdemu->vdp.state))
++						Freeze68k(clownmdemu, callback_user_data, terminate_early, target_cycle);
++
+ 					break;
+ 
+ 				case 4 / 2:
+ 				case 6 / 2:
+ 					/* VDP control port */
++					SyncVDP(clownmdemu, callback_user_data, target_cycle);
+ 					VDP_WriteControl(&clownmdemu->vdp, value, frontend_callbacks->colour_updated, frontend_callbacks->user_data, VDPDMATransferBeginCallback, VDPReadCallback, callback_user_data, VDPKDebugCallback, NULL, target_cycle.cycle);
+ 
+ 					/* TODO: This should be done more faithfully once the CPU interpreters are bus-event-oriented. */
+--- a/source/bus-main-m68k.h
++++ b/source/bus-main-m68k.h
+@@ -4,6 +4,7 @@
+ #include "bus-common.h"
+ 
+ void M68kInterruptAcknowledgeCallback(const void *user_data);
++void SyncVDP(ClownMDEmu *clownmdemu, CPUCallbackUserData *other_state, CycleMegaDrive target_cycle);
+ void SyncM68k(ClownMDEmu *clownmdemu, CPUCallbackUserData *other_state, CycleMegaDrive target_cycle);
+ cc_u8f SyncIOPortAndRead(CPUCallbackUserData *callback_user_data, CycleMegaDrive target_cycle, cc_u16f joypad_index);
+ void SyncIOPortAndWrite(CPUCallbackUserData *callback_user_data, CycleMegaDrive target_cycle, cc_u16f joypad_index, cc_u8f value);
+--- a/source/clownmdemu.c
++++ b/source/clownmdemu.c
+@@ -108,8 +108,6 @@
+ 
+ 	clownmdemu->state.cartridge_inserted = cc_false;
+ 
+-	clownmdemu->state.vdp_dma_transfer_countdown = 0;
+-
+ 	/* Mega CD */
+ 	clownmdemu->state.mega_cd.m68k.bus_requested = cc_true;
+ 	clownmdemu->state.mega_cd.m68k.reset_held = cc_true;
+@@ -273,8 +271,7 @@
+ 	Sync_Temporary_Initialise(&cpu_callback_user_data.sync.mcd_m68k);
+ 	cpu_callback_user_data.sync.mcd_m68k_irq3.current_cycle = 0;
+ 	cpu_callback_user_data.sync.mcd_m68k_irq3.cycle_countdown = &state->mega_cd.irq.irq3_countdown;
+-	cpu_callback_user_data.sync.vdp_dma_transfer.current_cycle = 0;
+-	cpu_callback_user_data.sync.vdp_dma_transfer.cycle_countdown = &state->vdp_dma_transfer_countdown;
++	cpu_callback_user_data.sync.vdp.current_cycle = 0;
+ 	cpu_callback_user_data.sync.fm.current_cycle = 0;
+ 	cpu_callback_user_data.sync.psg.current_cycle = 0;
+ 	cpu_callback_user_data.sync.pcm.current_cycle = 0;
+@@ -315,6 +312,8 @@
+ 		{
+ 			if (scanline == -1)
+ 			{
++				/* The VDP becomes slower here. */
++				SyncVDP(clownmdemu, &cpu_callback_user_data, current_mega_drive_cycle);
+ 				clownmdemu->vdp.state.currently_in_vblank = cc_false;
+ 
+ 				/* Reload H-Int counter at the top of the screen, just like real hardware does. */
+@@ -326,6 +325,7 @@
+ 				/* According to Vladikcomper, the Z80 interrupt is asserted for roughly 171 Z80 cycles, which is shorter than a scanline. */
+ 				const CycleMegaDrive z80_interrupt_end_cycle = MakeCycleMegaDrive(current_mega_drive_cycle.cycle + CLOWNMDEMU_Z80_CLOCK_DIVIDER * 171);
+ 
++				SyncVDP(clownmdemu, &cpu_callback_user_data, current_mega_drive_cycle);
+ 				clownmdemu->vdp.state.currently_in_vblank = cc_true;
+ 
+ 				/* Do V-Int. */
+@@ -384,6 +384,7 @@
+ 
+ 	/* Update everything for the rest of the frame. */
+ 	SyncM68k(clownmdemu, &cpu_callback_user_data, cycles_per_frame_mega_drive);
++	SyncVDP(clownmdemu, &cpu_callback_user_data, cycles_per_frame_mega_drive);
+ 	SyncZ80(clownmdemu, &cpu_callback_user_data, cycles_per_frame_mega_drive);
+ 	SyncMCDM68k(clownmdemu, &cpu_callback_user_data, cycles_per_frame_mega_cd);
+ 	SyncFM(&cpu_callback_user_data, cycles_per_frame_mega_drive);
+--- a/source/clownmdemu.h
++++ b/source/clownmdemu.h
+@@ -187,8 +187,6 @@
+ 
+ 	cc_u16l current_scanline;
+ 
+-	cc_u32l vdp_dma_transfer_countdown;
+-
+ 	struct
+ 	{
+ 		struct
+--- a/source/vdp.c
++++ b/source/vdp.c
+@@ -416,6 +416,13 @@
+ 
+ 	memset(vdp->state.previous_data_writes, 0, sizeof(vdp->state.previous_data_writes));
+ 
++	vdp->state.timing.writes = 0;
++	vdp->state.timing.double_writes = 0;
++	vdp->state.timing.write_progress = 0;
++	vdp->state.timing.dma_mode = VDP_DMA_MODE_MEMORY_TO_VRAM;
++	vdp->state.timing.dma_slots = 0;
++	vdp->state.timing.dma_progress = 0;
++
+ 	vdp->state.kdebug_buffer_index = 0;
+ 	/* This byte never gets overwritten, so we can set it ahead of time. */
+ 	vdp->state.kdebug_buffer[CC_COUNT_OF(vdp->state.kdebug_buffer) - 1] = '\0';
+@@ -897,6 +904,103 @@
+ 	RenderForegroundAndSpritePlanes(vdp, scanline, plane_metapixels, sprite_metapixels, cc_false, scanline_rendered_callback, scanline_rendered_callback_user_data);
+ }
+ 
++/* Accesses to VRAM take a slot for each byte, others take one for each word. */
++static cc_bool AccessNeedsTwoSlots(const VDP_State* const state)
++{
++	return state->access.selected_buffer == VDP_ACCESS_VRAM && !state->extended_vram_enabled;
++}
++
++static void AddWriteToFIFO(VDP_State* const state)
++{
++	/* The Z80 is not made to wait, so it can fill this up. */
++	if (state->timing.writes == VDP_FIFO_MAX_WRITES)
++		return;
++
++	if (AccessNeedsTwoSlots(state))
++		state->timing.double_writes |= 1 << state->timing.writes;
++
++	++state->timing.writes;
++}
++
++static void BeginDMATimer(VDP_State* const state, const cc_u32f slots)
++{
++	/* If a fill or copy is still going, then this comes after it. */
++	state->timing.dma_mode = state->dma.mode;
++	state->timing.dma_slots = CC_MIN(VDP_MAX_DMA_SLOTS, state->timing.dma_slots + slots);
++}
++
++static cc_bool IsDMAHoldingBus(const VDP_State* const state)
++{
++	return state->timing.dma_slots != 0 && state->timing.dma_mode == VDP_DMA_MODE_MEMORY_TO_VRAM;
++}
++
++static cc_u32f GetCyclesLeft(const cc_u32f slots, const cc_u32f progress, const cc_u32f slots_per_scanline, const cc_u32f cycles_per_scanline)
++{
++	const cc_u32f total = slots * cycles_per_scanline;
++
++	return progress >= total ? 0 : CC_DIVIDE_CEILING(total - progress, slots_per_scanline);
++}
++
++cc_bool VDP_Is68kWaiting(const VDP_State* const state)
++{
++	return state->timing.writes > VDP_FIFO_LENGTH || IsDMAHoldingBus(state);
++}
++
++/* The slots per scanline are listed in the order of 'VDP_DMAMode'. Writes by the CPUs use the first. */
++cc_u32f VDP_GetCyclesOf68kWait(const VDP_State* const state, const cc_u16l slots_per_scanline[3], const cc_u32f cycles_per_scanline)
++{
++	const cc_bool dma = IsDMAHoldingBus(state);
++	/* Writes in the FIFO precede the transfer. */
++	const cc_u8f writes_to_do = dma ? state->timing.writes : state->timing.writes > VDP_FIFO_LENGTH ? state->timing.writes - VDP_FIFO_LENGTH : 0;
++
++	cc_u32f cycles = 0;
++	cc_u8f i;
++
++	for (i = 0; i < writes_to_do; ++i)
++		cycles += GetCyclesLeft(1 + ((state->timing.double_writes >> i) & 1), i == 0 ? state->timing.write_progress : 0, slots_per_scanline[VDP_DMA_MODE_MEMORY_TO_VRAM], cycles_per_scanline);
++
++	if (dma)
++		cycles += GetCyclesLeft(state->timing.dma_slots, state->timing.dma_progress, slots_per_scanline[state->timing.dma_mode], cycles_per_scanline);
++
++	return cycles;
++}
++
++void VDP_DoCycles(VDP_State* const state, const cc_u16l slots_per_scanline[3], const cc_u32f cycles_per_scanline, cc_u32f cycles)
++{
++	while (state->timing.writes != 0)
++	{
++		const cc_u32f slots = slots_per_scanline[VDP_DMA_MODE_MEMORY_TO_VRAM];
++		const cc_u32f cycles_left = GetCyclesLeft(1 + (state->timing.double_writes & 1), state->timing.write_progress, slots, cycles_per_scanline);
++
++		if (cycles < cycles_left)
++		{
++			state->timing.write_progress += cycles * slots;
++			return;
++		}
++
++		cycles -= cycles_left;
++
++		--state->timing.writes;
++		state->timing.double_writes >>= 1;
++		state->timing.write_progress = 0;
++	}
++
++	if (state->timing.dma_slots != 0)
++	{
++		const cc_u32f slots = slots_per_scanline[state->timing.dma_mode];
++
++		if (cycles < GetCyclesLeft(state->timing.dma_slots, state->timing.dma_progress, slots, cycles_per_scanline))
++		{
++			state->timing.dma_progress += cycles * slots;
++		}
++		else
++		{
++			state->timing.dma_slots = 0;
++			state->timing.dma_progress = 0;
++		}
++	}
++}
++
+ cc_u16f VDP_ReadData(VDP* const vdp)
+ {
+ 	VDP_State* const state = &vdp->state;
+@@ -924,7 +1028,9 @@
+ {
+ 	VDP_State* const state = &vdp->state;
+ 
+-	const cc_bool fifo_empty = cc_true;
++	const cc_bool fifo_empty = state->timing.writes == 0;
++	const cc_bool fifo_full = state->timing.writes >= VDP_FIFO_LENGTH;
++	const cc_bool dma_in_progress = state->timing.dma_slots != 0;
+ 
+ 	/* Reading from the control port aborts the VDP waiting for a second command word to be written.
+ 	   This doesn't appear to be documented in the official SDK manuals we have, but the official
+@@ -932,7 +1038,7 @@
+ 	state->access.write_pending = cc_false;
+ 
+ 	/* TODO: The other flags. */
+-	return 0x3400 | (fifo_empty << 9) | (state->currently_in_vblank << 7) | (state->currently_in_vblank << 3);
++	return 0x3400 | (fifo_empty << 9) | (fifo_full << 8) | (state->currently_in_vblank << 7) | (state->currently_in_vblank << 3) | (dma_in_progress << 1);
+ }
+ 
+ static void UpdateFakeFIFO(VDP_State* const state, const cc_u16f value)
+@@ -953,6 +1059,7 @@
+ 	state->access.write_pending = cc_false;
+ 
+ 	UpdateFakeFIFO(state, value);
++	AddWriteToFIFO(state);
+ 
+ 	if (IsInReadMode(state))
+ 	{
+@@ -973,6 +1080,7 @@
+ 			/* Perform DMA fill */
+ 			/* TODO: https://gendev.spritesmind.net/forum/viewtopic.php?p=31857&sid=34ef0ab3215fa6ceb29e12db824c3427#p31857 */
+ 			ClearDMAPending(state);
++			BeginDMATimer(state, state->dma.length == 0 ? 0x10000 : state->dma.length);
+ 
+ 			do
+ 			{
+@@ -1342,13 +1450,17 @@
+ 		/* Firing DMA */
+ 		ClearDMAPending(state);
+ 
+-		/* DMA transfers to VRAM are slower than CRAM and VSRAM, due to internally using bytes instead of words. */
+-		if (state->dma.mode == VDP_DMA_MODE_MEMORY_TO_VRAM)
+ 		{
+ 			/* TODO: Use this variable for the below loop? */
+ 			const cc_u32f total_reads = state->dma.length == 0 ? 0x10000 : state->dma.length;
+-			dma_transfer_begin_callback((void*)read_callback_user_data, total_reads << (state->access.selected_buffer == VDP_ACCESS_VRAM && !state->extended_vram_enabled), target_cycle);
++
++			/* DMA transfers to VRAM are slower than CRAM and VSRAM, due to internally using bytes instead of words. */
++			/* Copies are always in bytes. That these are both read and written is part of their number of slots. */
++			BeginDMATimer(state, total_reads << (state->dma.mode == VDP_DMA_MODE_MEMORY_TO_VRAM && AccessNeedsTwoSlots(state)));
+ 		}
++
++		if (state->dma.mode == VDP_DMA_MODE_MEMORY_TO_VRAM)
++			dma_transfer_begin_callback((void*)read_callback_user_data, target_cycle);
+ 
+ 		do
+ 		{
+--- a/source/vdp.h
++++ b/source/vdp.h
+@@ -51,6 +51,14 @@
+ 	cc_u8l widescreen_tiles;
+ } VDP_Configuration;
+ 
++/* Lets a frontend that is also built against the original core tell them apart. */
++#define VDP_TIMING
++
++#define VDP_FIFO_LENGTH 4
++/* One 68000 instruction may write more words than fit before it is made to wait. */
++#define VDP_FIFO_MAX_WRITES 8
++#define VDP_MAX_DMA_SLOTS 0x20000 /* 64Ki words to VRAM, a byte each. */
++
+ typedef enum VDP_Access
+ {
+ 	VDP_ACCESS_VRAM,
+@@ -196,9 +204,22 @@
+ 	} sprite_row_cache;
+ 
+ 	/* A placeholder for the FIFO, needed for CRAM/VSRAM DMA fills. */
+-	/* TODO: Implement the actual VDP FIFO. */
+ 	cc_u16l previous_data_writes[4];
+ 
++	/* How long the VDP will be busy. The data itself has already been moved: only the time that this takes is kept here.
++	   It is counted in access slots, of which each scanline has a certain number. A slot moves a byte of VRAM, or a word of CRAM or VSRAM.
++	   Progress is measured in slots multiplied by the master cycles of a scanline. */
++	struct
++	{
++		cc_u8l writes; /* How many writes are in the FIFO. Beyond 'VDP_FIFO_LENGTH', the 68000 waits. */
++		cc_u8l double_writes; /* Those of them which need two slots. The lowest bit is the oldest write. */
++		cc_u32l write_progress; /* Of the oldest write. */
++
++		VDP_DMAMode dma_mode;
++		cc_u32l dma_slots; /* 0 when there is no transfer. */
++		cc_u32l dma_progress;
++	} timing;
++
+ 	/* Gens KMod's custom debug register 30. */
+ 	cc_u16l kdebug_buffer_index;
+ 	char kdebug_buffer[0x100];
+@@ -212,7 +233,7 @@
+ 
+ typedef void (*VDP_ScanlineRenderedCallback)(void *user_data, cc_u16f scanline, const cc_u8l *pixels, cc_u16f left_boundary, cc_u16f right_boundary, cc_u16f screen_width, cc_u16f screen_height);
+ typedef void (*VDP_ColourUpdatedCallback)(void *user_data, cc_u16f index, cc_u16f colour);
+-typedef void (*VDP_DMATransferBeginCallback)(void *user_data, cc_u32f total_reads, cc_u32f target_cycle);
++typedef void (*VDP_DMATransferBeginCallback)(void *user_data, cc_u32f target_cycle);
+ typedef cc_u16f (*VDP_ReadCallback)(void *user_data, cc_u32f address, cc_u32f target_cycle);
+ typedef void (*VDP_KDebugCallback)(void *user_data, const char *string);
+ 
+@@ -220,6 +241,10 @@
+ void VDP_Initialise(VDP *vdp);
+ void VDP_BeginScanline(VDP *vdp);
+ void VDP_EndScanline(VDP *vdp, cc_u16f scanline, VDP_ScanlineRenderedCallback scanline_rendered_callback, const void *scanline_rendered_callback_user_data);
++
++cc_bool VDP_Is68kWaiting(const VDP_State *state);
++cc_u32f VDP_GetCyclesOf68kWait(const VDP_State *state, const cc_u16l slots_per_scanline[3], cc_u32f cycles_per_scanline);
++void VDP_DoCycles(VDP_State *state, const cc_u16l slots_per_scanline[3], cc_u32f cycles_per_scanline, cc_u32f cycles);
+ 
+ cc_u16f VDP_ReadData(VDP *vdp);
+ cc_u16f VDP_ReadControl(VDP *vdp);

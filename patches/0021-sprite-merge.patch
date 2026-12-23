@@ -1,0 +1,60 @@
+--- a/source/vdp.c
++++ b/source/vdp.c
+@@ -912,6 +912,35 @@
+ 	}
+ }
+ 
++/* Combines the finished planes and sprites into colour indices. */
++static void MergeSpritePlane(cc_u8l* const plane_metapixels, const cc_u8l* const sprite_metapixels, const cc_bool shadow_highlight_enabled, const cc_u16f left_boundary_pixels, const cc_u16f right_boundary_pixels)
++{
++	cc_u16f i;
++
++	for (i = left_boundary_pixels; i < right_boundary_pixels; i += PIXELS_PER_GROUP)
++	{
++		const PixelGroup planes = LoadPixels(&plane_metapixels[i]);
++		const PixelGroup sprites = LoadPixels(&sprite_metapixels[i]);
++
++		if (!shadow_highlight_enabled)
++		{
++			StorePixels(&plane_metapixels[i], (sprites == 0 ? planes : BlitPixels(planes, sprites)) & ALL_PIXELS(0x3F));
++		}
++		else if ((sprites & ALL_PIXELS(0xF)) == 0)
++		{
++			/* What is not marked as not shadowed gets 'SHADOW_HIGHLIGHT_SHADOW'. */
++			StorePixels(&plane_metapixels[i], (planes & ALL_PIXELS(0x3F)) | ((~planes & ALL_PIXELS(0x80)) >> 1));
++		}
++		else
++		{
++			cc_u16f j;
++
++			for (j = i; j < i + PIXELS_PER_GROUP; ++j)
++				plane_metapixels[j] = blit_lookup.shadow_highlight.lower[sprite_metapixels[j]].pixels[plane_metapixels[j]];
++		}
++	}
++}
++
+ static void RenderForegroundAndSpritePlanes(const VDP* const vdp, const cc_u16f scanline, cc_u8l* const plane_metapixels, cc_u8l* const sprite_metapixels, const cc_bool window_plane, const VDP_ScanlineRenderedCallback scanline_rendered_callback, const void* const scanline_rendered_callback_user_data)
+ {
+ 	const VDP_State* const state = &vdp->state;
+@@ -924,7 +953,8 @@
+ 	const cc_u8f right_boundary = full_window_plane_line ? window_plane ? VDP_GetExtendedScreenWidthInTilePairs(vdp) : 0 : state->window.aligned_right == window_plane ? VDP_GetExtendedScreenWidthInTilePairs(vdp) : window_horizontal_boundary;
+ 
+ 	const cc_u16f left_boundary_pixels = left_boundary * TILE_PAIR_WIDTH;
+-	const cc_u16f right_boundary_pixels = right_boundary * TILE_PAIR_WIDTH;
++	/* The window plane may be set to end beyond the scanline buffer. */
++	const cc_u16f right_boundary_pixels = CC_MIN(VDP_MAX_SCANLINE_WIDTH, right_boundary * TILE_PAIR_WIDTH);
+ 
+ 	if (left_boundary == right_boundary)
+ 		return;
+@@ -935,7 +965,10 @@
+ 		{
+ 			RenderForegroundPlane(vdp, left_boundary, right_boundary, scanline, plane_metapixels, &blit_lookup.normal, window_plane);
+ 
+-			if (state->shadow_highlight_enabled)
++			/* A forced layer leaves pixels that have priority but no colour. */
++			if (state->debug.forced_layer == 0)
++				MergeSpritePlane(plane_metapixels, sprite_metapixels, state->shadow_highlight_enabled, left_boundary_pixels, right_boundary_pixels);
++			else if (state->shadow_highlight_enabled)
+ 				RenderSpritePlane(plane_metapixels, sprite_metapixels, &blit_lookup.shadow_highlight, 0xFF, left_boundary_pixels, right_boundary_pixels);
+ 			else
+ 				RenderSpritePlane(plane_metapixels, sprite_metapixels, &blit_lookup.normal, 0x3F, left_boundary_pixels, right_boundary_pixels);

@@ -1,0 +1,265 @@
+--- a/libraries/clown68000/source/interpreter/clown68000.c
++++ b/libraries/clown68000/source/interpreter/clown68000.c
+@@ -98,6 +98,7 @@
+ {
+ 	Clown68000_State *state;
+ 	const Clown68000_ReadWriteCallbacks *callbacks;
++	const Clown68000_DirectMemory *memory;
+ 	cc_u8f cycles_left_in_instruction;
+ 	cc_u32f cycles_done;
+ 	/* Set when an exception cuts the current instruction or interrupt short, after the exception itself has been processed.
+@@ -139,6 +140,26 @@
+ 
+ static void Group0Exception(Stuff *stuff, cc_u16f vector_offset, cc_u32f access_address, cc_bool is_a_read);
+ 
++/* Direct memory */
++
++/* For callers that have none. Nothing writes to this. */
++static Clown68000_DirectMemory no_direct_memory;
++
++/* These return NULL if the word needs a callback. */
++static const cc_u16l* DirectRead(const Stuff* const stuff, const cc_u32f word_address)
++{
++	const cc_u16l* const page = stuff->memory->read[word_address / CLOWN68000_PAGE_WORDS];
++
++	return page == NULL ? NULL : &page[word_address % CLOWN68000_PAGE_WORDS];
++}
++
++static cc_u16l* DirectWrite(const Stuff* const stuff, const cc_u32f word_address)
++{
++	cc_u16l* const page = stuff->memory->write[word_address / CLOWN68000_PAGE_WORDS];
++
++	return page == NULL ? NULL : &page[word_address % CLOWN68000_PAGE_WORDS];
++}
++
+ /* Memory reads */
+ 
+ static cc_u32f ReadAddress(Stuff *stuff, cc_u32f address)
+@@ -152,13 +173,18 @@
+ {
+ 	const Clown68000_ReadWriteCallbacks* const callbacks = stuff->callbacks;
+ 	const cc_bool odd = (address & 1) != 0;
++	const cc_u16l* const direct = DirectRead(stuff, (address / 2) & 0x7FFFFF);
+ 
++	if (direct != NULL)
++		return (*direct >> (odd ? 0 : 8)) & 0xFF;
++
+ 	return (callbacks->read_callback(callbacks->user_data, (address / 2) & 0x7FFFFF, (cc_bool)!odd, odd, stuff->cycles_done, &stuff->terminate_early) >> (odd ? 0 : 8)) & 0xFF;
+ }
+ 
+ static cc_u32f ReadWord(Stuff *stuff, cc_u32f address)
+ {
+ 	const Clown68000_ReadWriteCallbacks* const callbacks = stuff->callbacks;
++	const cc_u16l *direct;
+ 
+ 	/* TODO: I've heard that the exception should occur after the read is completed. */
+ 	if ((address & 1) != 0)
+@@ -166,7 +192,12 @@
+ 		Group0Exception(stuff, 3, address, cc_true);
+ 		return 0;
+ 	}
++
++	direct = DirectRead(stuff, (address / 2) & 0x7FFFFF);
+ 
++	if (direct != NULL)
++		return *direct;
++
+ 	return callbacks->read_callback(callbacks->user_data, (address / 2) & 0x7FFFFF, cc_true, cc_true, stuff->cycles_done, &stuff->terminate_early);
+ }
+ 
+@@ -204,18 +235,34 @@
+ 	const Clown68000_ReadWriteCallbacks* const callbacks = stuff->callbacks;
+ 	const cc_bool odd = (address & 1) != 0;
+ 	const cc_u16f byte = value & 0xFF;
++	cc_u16l* const direct = DirectWrite(stuff, (address / 2) & 0x7FFFFF);
+ 
++	if (direct != NULL)
++	{
++		*direct = odd ? (*direct & 0xFF00) | byte : (*direct & 0x00FF) | byte << 8;
++		return;
++	}
++
+ 	callbacks->write_callback(callbacks->user_data, (address / 2) & 0x7FFFFF, (cc_bool)!odd, odd, stuff->cycles_done, &stuff->terminate_early, byte | byte << 8);
+ }
+ 
+ static void WriteWord(Stuff *stuff, cc_u32f address, cc_u32f value)
+ {
+ 	const Clown68000_ReadWriteCallbacks* const callbacks = stuff->callbacks;
++	cc_u16l *direct;
+ 
+ 	/* TODO: I've heard that the exception should occur after the write is completed. */
+ 	if ((address & 1) != 0)
+ 	{
+ 		Group0Exception(stuff, 3, address, cc_false);
++		return;
++	}
++
++	direct = DirectWrite(stuff, (address / 2) & 0x7FFFFF);
++
++	if (direct != NULL)
++	{
++		*direct = value & 0xFFFF;
+ 		return;
+ 	}
+ 
+@@ -2451,6 +2498,7 @@
+ 
+ 	stuff.state = state;
+ 	stuff.callbacks = callbacks;
++	stuff.memory = &no_direct_memory;
+ 	stuff.instruction_aborted = cc_false;
+ 
+ 	state->halted = cc_false;
+@@ -2483,6 +2531,11 @@
+ 
+ cc_u32f Clown68000_DoCycles(Clown68000_State *state, const Clown68000_ReadWriteCallbacks *callbacks, const cc_u32f cycles_to_do)
+ {
++	return Clown68000_DoCyclesDirect(state, callbacks, &no_direct_memory, cycles_to_do);
++}
++
++cc_u32f Clown68000_DoCyclesDirect(Clown68000_State *state, const Clown68000_ReadWriteCallbacks *callbacks, const Clown68000_DirectMemory *memory, const cc_u32f cycles_to_do)
++{
+ 	Stuff stuff;
+ 
+ 	if (state->halted)
+@@ -2491,6 +2544,7 @@
+ 	/* Initialise closure stuff. */
+ 	stuff.state = state;
+ 	stuff.callbacks = callbacks;
++	stuff.memory = memory;
+ 	stuff.cycles_left_in_instruction = 0;
+ 	stuff.cycles_done = 0;
+ 	stuff.terminate_early = cc_false;
+--- a/libraries/clown68000/source/interpreter/clown68000.h
++++ b/libraries/clown68000/source/interpreter/clown68000.h
+@@ -48,10 +48,21 @@
+ 	const void *user_data;
+ } Clown68000_ReadWriteCallbacks;
+ 
++/* Memory that needs no callbacks, in pages of 32KiB. A page is an array of words, or NULL if it goes through the callbacks.
++   It must be NULL if an access does anything besides moving data, or depends on the time. Callbacks may change the pages. */
++#define CLOWN68000_PAGE_WORDS 0x4000
++
++typedef struct Clown68000_DirectMemory
++{
++	const cc_u16l *read[0x800000 / CLOWN68000_PAGE_WORDS];
++	cc_u16l *write[0x800000 / CLOWN68000_PAGE_WORDS];
++} Clown68000_DirectMemory;
++
+ void Clown68000_SetErrorCallback(void (*error_callback)(void *user_data, const char *format, va_list arg), const void *user_data);
+ void Clown68000_Reset(Clown68000_State *state, const Clown68000_ReadWriteCallbacks *callbacks);
+ void Clown68000_Interrupt(Clown68000_State *state, cc_u16f level);
+ cc_u32f Clown68000_DoCycles(Clown68000_State *state, const Clown68000_ReadWriteCallbacks *callbacks, cc_u32f cycles_to_do);
++cc_u32f Clown68000_DoCyclesDirect(Clown68000_State *state, const Clown68000_ReadWriteCallbacks *callbacks, const Clown68000_DirectMemory *memory, cc_u32f cycles_to_do);
+ 
+ #ifdef __cplusplus
+ }
+--- a/source/bus-main-m68k.c
++++ b/source/bus-main-m68k.c
+@@ -295,7 +295,7 @@
+ 		m68k_read_write_callbacks.interrupt_acknowledge_callback = M68kInterruptAcknowledgeCallback;
+ 		m68k_read_write_callbacks.user_data = other_state;
+ 
+-		return Clown68000_DoCycles(&clownmdemu->m68k, &m68k_read_write_callbacks, CC_DIVIDE_CEILING(total_cycles, CLOWNMDEMU_M68K_CLOCK_DIVIDER)) * CLOWNMDEMU_M68K_CLOCK_DIVIDER;
++		return Clown68000_DoCyclesDirect(&clownmdemu->m68k, &m68k_read_write_callbacks, &clownmdemu->m68k_memory, CC_DIVIDE_CEILING(total_cycles, CLOWNMDEMU_M68K_CLOCK_DIVIDER)) * CLOWNMDEMU_M68K_CLOCK_DIVIDER;
+ 	}
+ }
+ 
+@@ -336,6 +336,57 @@
+ 	return clownmdemu->state.cartridge_bankswitch[bank_index] * bank_size + bank_offset;
+ }
+ 
++/* Whether a read by the 68000 yields what GetBankedCartridgeAddress points at, and nothing else happens.
++   This has to agree with what M68kReadCallbackWithCycleWithDMA does before it gets there. */
++static cc_bool IsPlainCartridge(const ClownMDEmu* const clownmdemu, const cc_u32f address)
++{
++	if (!clownmdemu->state.cartridge_inserted || address >= 0x400000)
++		return cc_false;
++
++	if ((address & 0x200000) == 0)
++		return cc_true;
++
++#ifdef CLOWNMDEMU_EEPROM
++	if (clownmdemu->eeprom.size != 0)
++		return cc_false;
++#endif
++
++	return !clownmdemu->state.external_ram.mapped_in;
++}
++
++/* This is called at the start of every frame, as a frontend may have changed the state, and after writes to the cartridge's registers. */
++void UpdateDirectMemory(ClownMDEmu* const clownmdemu)
++{
++	const cc_u32f page_size = CLOWN68000_PAGE_WORDS * 2;
++
++	cc_u16f i;
++
++	for (i = 0; i < CC_COUNT_OF(clownmdemu->m68k_memory.read); ++i)
++	{
++		const cc_u32f address = i * page_size;
++
++		const cc_u16l *read = NULL;
++		cc_u16l *write = NULL;
++
++		if (address >= 0xE00000)
++		{
++			read = write = &clownmdemu->state.m68k.ram[address / 2 % CC_COUNT_OF(clownmdemu->state.m68k.ram)];
++		}
++		else if (IsPlainCartridge(clownmdemu, address))
++		{
++			const cc_u32f start = GetBankedCartridgeAddress(clownmdemu, address);
++			const cc_u32f end = GetBankedCartridgeAddress(clownmdemu, address + page_size - 2) + 2;
++
++			/* The page must be in one piece, and all of it must exist. */
++			if (end == start + page_size && end / 2 <= clownmdemu->cartridge_buffer_length)
++				read = &clownmdemu->cartridge_buffer[start / 2];
++		}
++
++		clownmdemu->m68k_memory.read[i] = read;
++		clownmdemu->m68k_memory.write[i] = write;
++	}
++}
++
+ static cc_bool FrontendControllerCallback(void* const user_data, const cc_u8f controller_index, const Controller_Button button)
+ {
+ 	ClownMDEmu_Button frontend_button;
+@@ -1355,6 +1406,8 @@
+ 					{
+ 						LOG_MAIN_CPU_BUS_ERROR_1("Attempted to write invalid cartridge register address 0x%" CC_PRIXFAST32, address);
+ 					}
++
++					UpdateDirectMemory(clownmdemu);
+ 
+ 					break;
+ 
+--- a/source/bus-main-m68k.h
++++ b/source/bus-main-m68k.h
+@@ -4,6 +4,7 @@
+ #include "bus-common.h"
+ 
+ void M68kInterruptAcknowledgeCallback(const void *user_data);
++void UpdateDirectMemory(ClownMDEmu *clownmdemu);
+ void SyncVDP(ClownMDEmu *clownmdemu, CPUCallbackUserData *other_state, CycleMegaDrive target_cycle);
+ void SyncM68k(ClownMDEmu *clownmdemu, CPUCallbackUserData *other_state, CycleMegaDrive target_cycle);
+ cc_u8f SyncIOPortAndRead(CPUCallbackUserData *callback_user_data, CycleMegaDrive target_cycle, cc_u16f joypad_index);
+--- a/source/clownmdemu.c
++++ b/source/clownmdemu.c
+@@ -262,6 +262,8 @@
+ 	cc_s16f scanline;
+ 	cc_u8f h_int_counter;
+ 	cc_u8f i;
++
++	UpdateDirectMemory(clownmdemu);
+ 
+ 	cpu_callback_user_data.clownmdemu = clownmdemu;
+ 	Sync_Temporary_Initialise(&cpu_callback_user_data.sync.m68k);
+--- a/source/clownmdemu.h
++++ b/source/clownmdemu.h
+@@ -293,6 +293,7 @@
+ 
+ 	ControllerManager controller_manager;
+ 	Clown68000_State m68k;
++	Clown68000_DirectMemory m68k_memory; /* Not state: follows from the rest. */
+ 	ClownZ80_State z80;
+ 	VDP vdp;
+ 	FM fm;

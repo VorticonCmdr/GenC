@@ -1,0 +1,355 @@
+--- a/libraries/clownz80/source/interpreter.c
++++ b/libraries/clownz80/source/interpreter.c
+@@ -27,7 +27,9 @@
+ 	FLAG_MASK_PARITY_OVERFLOW = 1 << FLAG_BIT_PARITY_OVERFLOW,
+ 	FLAG_MASK_HALF_CARRY = 1 << FLAG_BIT_HALF_CARRY,
+ 	FLAG_MASK_ZERO = 1 << FLAG_BIT_ZERO,
+-	FLAG_MASK_SIGN = 1 << FLAG_BIT_SIGN
++	FLAG_MASK_SIGN = 1 << FLAG_BIT_SIGN,
++	/* Bits 3 and 5 have no documented meaning. They are usually copies of the same bits of the result. */
++	FLAG_MASK_UNDOCUMENTED = 1 << 3 | 1 << 5
+ };
+ 
+ typedef struct Z80Instruction
+@@ -560,7 +562,8 @@
+ 	a = b; \
+ 	b = swap_holder
+ 
+-#define CONDITION_SIGN_BASE(bit) state->f |= (result_value >> (bit - FLAG_BIT_SIGN)) & FLAG_MASK_SIGN
++/* This sets the undocumented flags too: they are as far from the sign bit in the result as they are in the flags. */
++#define CONDITION_SIGN_BASE(bit) state->f |= (result_value >> (bit - FLAG_BIT_SIGN)) & (FLAG_MASK_SIGN | FLAG_MASK_UNDOCUMENTED)
+ #define CONDITION_CARRY_BASE(variable, bit) state->f |= (variable >> (bit - FLAG_BIT_CARRY)) & FLAG_MASK_CARRY
+ #define CONDITION_HALF_CARRY_BASE(bit) state->f |= ((source_value ^ destination_value ^ result_value) >> (bit - FLAG_BIT_HALF_CARRY)) & FLAG_MASK_HALF_CARRY
+ #define CONDITION_OVERFLOW_BASE(bit) state->f |= ((~(source_value ^ destination_value) & (source_value ^ result_value)) >> (bit - FLAG_BIT_PARITY_OVERFLOW)) & FLAG_MASK_PARITY_OVERFLOW
+@@ -571,6 +574,13 @@
+ #define CONDITION_CARRY_16BIT CONDITION_CARRY_BASE(result_value_with_carry_16bit, 16)
+ 
+ #define CONDITION_SIGN CONDITION_SIGN_BASE(7)
++#define CONDITION_UNDOCUMENTED(value) state->f |= (value) & FLAG_MASK_UNDOCUMENTED
++/* The block instructions that access memory take bit 5 from bit 1 instead. */
++#define CONDITION_UNDOCUMENTED_BLOCK(value) state->f |= ((value) & (1 << 3)) | (((value) << 4) & (1 << 5))
++/* A block instruction that is about to repeat takes them from the upper byte of its own address. */
++#define CONDITION_UNDOCUMENTED_REPEAT \
++	state->f &= ~FLAG_MASK_UNDOCUMENTED; \
++	CONDITION_UNDOCUMENTED(state->program_counter >> 8)
+ #define CONDITION_ZERO state->f |= result_value == 0 ? FLAG_MASK_ZERO : 0
+ #define CONDITION_HALF_CARRY CONDITION_HALF_CARRY_BASE(4)
+ #define CONDITION_OVERFLOW CONDITION_OVERFLOW_BASE(7)
+@@ -615,7 +625,7 @@
+ 	state->l = new_hl & 0xFF;
+ 
+ 	/* The manual documents only the zero flag. The others are from 'The Undocumented Z80 Documented'. */
+-	state->f = state->b & FLAG_MASK_SIGN;
++	state->f = state->b & (FLAG_MASK_SIGN | FLAG_MASK_UNDOCUMENTED);
+ 	state->f |= state->b == 0 ? FLAG_MASK_ZERO : 0;
+ 	state->f |= sum > 0xFF ? FLAG_MASK_HALF_CARRY | FLAG_MASK_CARRY : 0;
+ 	state->f |= ComputeParity((sum & 7) ^ state->b) ? FLAG_MASK_PARITY_OVERFLOW : 0;
+@@ -640,6 +650,7 @@
+ 		state->cycles += 5;
+ 
+ 		state->program_counter = (state->program_counter - 2) & 0xFFFF;
++		CONDITION_UNDOCUMENTED_REPEAT;
+ 	}
+ }
+ 
+@@ -723,6 +734,7 @@
+ 
+ 			CONDITION_CARRY_16BIT;
+ 			CONDITION_HALF_CARRY_16BIT;
++			CONDITION_UNDOCUMENTED(result_value >> 8);
+ 
+ 			WRITE_DESTINATION;
+ 
+@@ -811,6 +823,7 @@
+ 
+ 			state->f &= FLAG_MASK_SIGN | FLAG_MASK_ZERO | FLAG_MASK_PARITY_OVERFLOW;
+ 			state->f |= carry ? FLAG_MASK_CARRY : 0;
++			CONDITION_UNDOCUMENTED(state->a);
+ 
+ 			break;
+ 
+@@ -822,6 +835,7 @@
+ 
+ 			state->f &= FLAG_MASK_SIGN | FLAG_MASK_ZERO | FLAG_MASK_PARITY_OVERFLOW;
+ 			state->f |= carry ? FLAG_MASK_CARRY : 0;
++			CONDITION_UNDOCUMENTED(state->a);
+ 
+ 			break;
+ 
+@@ -834,6 +848,7 @@
+ 
+ 			state->f &= FLAG_MASK_SIGN | FLAG_MASK_ZERO | FLAG_MASK_PARITY_OVERFLOW;
+ 			state->f |= carry ? FLAG_MASK_CARRY : 0;
++			CONDITION_UNDOCUMENTED(state->a);
+ 
+ 			break;
+ 
+@@ -845,6 +860,7 @@
+ 
+ 			state->f &= FLAG_MASK_SIGN | FLAG_MASK_ZERO | FLAG_MASK_PARITY_OVERFLOW;
+ 			state->f |= carry ? FLAG_MASK_CARRY : 0;
++			CONDITION_UNDOCUMENTED(state->a);
+ 
+ 			break;
+ 
+@@ -869,6 +885,7 @@
+ 			state->f &= FLAG_MASK_ADD_SUBTRACT;
+ 			state->f |= (state->a >> (7 - FLAG_BIT_SIGN)) & FLAG_MASK_SIGN;
+ 			state->f |= (state->a == 0) << FLAG_BIT_ZERO;
++			CONDITION_UNDOCUMENTED(state->a);
+ 			state->f |= ((original_a ^ state->a) >> (4 - FLAG_BIT_HALF_CARRY)) & FLAG_MASK_HALF_CARRY; /* Binary carry. */
+ 			state->f |= ComputeParity(state->a) ? FLAG_MASK_PARITY_OVERFLOW : 0;
+ 			state->f |= (correction_factor >> (6 - FLAG_BIT_CARRY)) & FLAG_MASK_CARRY; /* Decimal carry. */
+@@ -881,12 +898,16 @@
+ 			state->a &= 0xFF;
+ 
+ 			state->f |= FLAG_MASK_HALF_CARRY | FLAG_MASK_ADD_SUBTRACT;
++			state->f &= ~FLAG_MASK_UNDOCUMENTED;
++			CONDITION_UNDOCUMENTED(state->a);
+ 
+ 			break;
+ 
+ 		case CLOWNZ80_OPCODE_SCF:
+ 			state->f &= FLAG_MASK_SIGN | FLAG_MASK_ZERO | FLAG_MASK_PARITY_OVERFLOW;
+ 			state->f |= FLAG_MASK_CARRY;
++			/* TODO: This instruction and 'CCF' combine these with the old ones if the previous instruction did not modify the flags. */
++			CONDITION_UNDOCUMENTED(state->a);
+ 			break;
+ 
+ 		case CLOWNZ80_OPCODE_CCF:
+@@ -894,6 +915,7 @@
+ 
+ 			state->f |= (state->f & FLAG_MASK_CARRY) != 0 ? FLAG_MASK_HALF_CARRY : 0;
+ 			state->f ^= FLAG_MASK_CARRY;
++			CONDITION_UNDOCUMENTED(state->a);
+ 
+ 			break;
+ 
+@@ -1045,6 +1067,10 @@
+ 			state->f ^= FLAG_MASK_HALF_CARRY;
+ 			state->f |= FLAG_MASK_ADD_SUBTRACT;
+ 
++			/* Unlike the other instructions, this one takes the undocumented flags from its operand. */
++			state->f &= ~FLAG_MASK_UNDOCUMENTED;
++			CONDITION_UNDOCUMENTED(~source_value);
++
+ 			break;
+ 
+ 		case CLOWNZ80_OPCODE_POP:
+@@ -1310,8 +1336,8 @@
+ 			result_value = (destination_value << 1) & 0xFF;
+ 
+ 			state->f = 0;
+-			state->f |= (result_value & 0x80) != 0 ? FLAG_MASK_SIGN : 0;
+-			state->f |= result_value == 0 ? FLAG_MASK_ZERO : 0;
++			CONDITION_SIGN;
++			CONDITION_ZERO;
+ 			CONDITION_PARITY;
+ 			state->f |= carry ? FLAG_MASK_CARRY : 0;
+ 
+@@ -1332,8 +1358,8 @@
+ 			result_value = ((destination_value << 1) | 1) & 0xFF;
+ 
+ 			state->f = 0;
+-			state->f |= (result_value & 0x80) != 0 ? FLAG_MASK_SIGN : 0;
+-			state->f |= result_value == 0 ? FLAG_MASK_ZERO : 0;
++			CONDITION_SIGN;
++			CONDITION_ZERO;
+ 			CONDITION_PARITY;
+ 			state->f |= carry ? FLAG_MASK_CARRY : 0;
+ 
+@@ -1354,8 +1380,8 @@
+ 			result_value = (destination_value >> 1) | (destination_value & 0x80);
+ 
+ 			state->f = 0;
+-			state->f |= (result_value & 0x80) != 0 ? FLAG_MASK_SIGN : 0;
+-			state->f |= result_value == 0 ? FLAG_MASK_ZERO : 0;
++			CONDITION_SIGN;
++			CONDITION_ZERO;
+ 			CONDITION_PARITY;
+ 			state->f |= carry ? FLAG_MASK_CARRY : 0;
+ 
+@@ -1376,8 +1402,8 @@
+ 			result_value = destination_value >> 1;
+ 
+ 			state->f = 0;
+-			state->f |= (result_value & 0x80) != 0 ? FLAG_MASK_SIGN : 0;
+-			state->f |= result_value == 0 ? FLAG_MASK_ZERO : 0;
++			CONDITION_SIGN;
++			CONDITION_ZERO;
+ 			CONDITION_PARITY;
+ 			state->f |= carry ? FLAG_MASK_CARRY : 0;
+ 
+@@ -1400,6 +1426,12 @@
+ 			state->f |= FLAG_MASK_HALF_CARRY;
+ 			state->f |= instruction->metadata->embedded_literal == 0x80 && (state->f & FLAG_MASK_ZERO) == 0 ? FLAG_MASK_SIGN : 0;
+ 
++			/* TODO: 'BIT n,(HL)' takes these from the internal 'WZ' register, which is not emulated. */
++			if (instruction->double_prefix_mode)
++				CONDITION_UNDOCUMENTED(instruction->address >> 8);
++			else if (instruction->metadata->operands[1] != CLOWNZ80_OPERAND_HL_INDIRECT)
++				CONDITION_UNDOCUMENTED(destination_value);
++
+ 			/* The memory-accessing version takes an extra cycle. */
+ 			state->cycles += instruction->metadata->operands[1] == CLOWNZ80_OPERAND_HL_INDIRECT
+ 				|| instruction->metadata->operands[1] == CLOWNZ80_OPERAND_IX_INDIRECT
+@@ -1560,6 +1592,7 @@
+ 			state->f &= FLAG_MASK_CARRY;
+ 			state->f |= (state->a >> (7 - FLAG_BIT_SIGN)) & FLAG_MASK_SIGN;
+ 			state->f |= state->a == 0 ? FLAG_MASK_ZERO : 0;
++			CONDITION_UNDOCUMENTED(state->a);
+ 			state->f |= state->interrupts_enabled_backup ? FLAG_MASK_PARITY_OVERFLOW : 0;
+ 
+ 			break;
+@@ -1573,6 +1606,7 @@
+ 			state->f &= FLAG_MASK_CARRY;
+ 			state->f |= (state->a >> (7 - FLAG_BIT_SIGN)) & FLAG_MASK_SIGN;
+ 			state->f |= state->a == 0 ? FLAG_MASK_ZERO : 0;
++			CONDITION_UNDOCUMENTED(state->a);
+ 			state->f |= state->interrupts_enabled_backup ? FLAG_MASK_PARITY_OVERFLOW : 0;
+ 
+ 			break;
+@@ -1632,7 +1666,8 @@
+ 			const cc_u16f de = ((cc_u16f)state->d << 8) | state->e;
+ 			const cc_u16f hl = ((cc_u16f)state->h << 8) | state->l;
+ 
+-			MemoryWrite(state, callbacks, de, MemoryRead(state, callbacks, hl));
++			result_value = MemoryRead(state, callbacks, hl);
++			MemoryWrite(state, callbacks, de, result_value);
+ 
+ 			/* Increment 'hl'. */
+ 			++state->l;
+@@ -1666,6 +1701,7 @@
+ 
+ 			state->f &= FLAG_MASK_CARRY | FLAG_MASK_ZERO | FLAG_MASK_SIGN;
+ 			state->f |= (state->b | state->c) != 0 ? FLAG_MASK_PARITY_OVERFLOW : 0;
++			CONDITION_UNDOCUMENTED_BLOCK(result_value + state->a);
+ 
+ 			/* This instruction requires an extra 2 cycles. */
+ 			state->cycles += 2;
+@@ -1678,7 +1714,8 @@
+ 			const cc_u16f de = ((cc_u16f)state->d << 8) | state->e;
+ 			const cc_u16f hl = ((cc_u16f)state->h << 8) | state->l;
+ 
+-			MemoryWrite(state, callbacks, de, MemoryRead(state, callbacks, hl));
++			result_value = MemoryRead(state, callbacks, hl);
++			MemoryWrite(state, callbacks, de, result_value);
+ 
+ 			/* Decrement 'hl'. */
+ 			--state->l;
+@@ -1712,6 +1749,7 @@
+ 
+ 			state->f &= FLAG_MASK_CARRY | FLAG_MASK_ZERO | FLAG_MASK_SIGN;
+ 			state->f |= (state->b | state->c) != 0 ? FLAG_MASK_PARITY_OVERFLOW : 0;
++			CONDITION_UNDOCUMENTED_BLOCK(result_value + state->a);
+ 
+ 			/* This instruction requires an extra 2 cycles. */
+ 			state->cycles += 2;
+@@ -1724,7 +1762,8 @@
+ 			const cc_u16f de = ((cc_u16f)state->d << 8) | state->e;
+ 			const cc_u16f hl = ((cc_u16f)state->h << 8) | state->l;
+ 
+-			MemoryWrite(state, callbacks, de, MemoryRead(state, callbacks, hl));
++			result_value = MemoryRead(state, callbacks, hl);
++			MemoryWrite(state, callbacks, de, result_value);
+ 
+ 			/* Increment 'hl'. */
+ 			++state->l;
+@@ -1758,6 +1797,7 @@
+ 
+ 			state->f &= FLAG_MASK_CARRY | FLAG_MASK_ZERO | FLAG_MASK_SIGN;
+ 			state->f |= (state->b | state->c) != 0 ? FLAG_MASK_PARITY_OVERFLOW : 0;
++			CONDITION_UNDOCUMENTED_BLOCK(result_value + state->a);
+ 
+ 			/* This instruction requires an extra 2 cycles. */
+ 			state->cycles += 2;
+@@ -1768,6 +1808,7 @@
+ 				state->cycles += 5;
+ 
+ 				state->program_counter -= 2;
++				CONDITION_UNDOCUMENTED_REPEAT;
+ 			}
+ 
+ 			break;
+@@ -1778,7 +1819,8 @@
+ 			const cc_u16f de = ((cc_u16f)state->d << 8) | state->e;
+ 			const cc_u16f hl = ((cc_u16f)state->h << 8) | state->l;
+ 
+-			MemoryWrite(state, callbacks, de, MemoryRead(state, callbacks, hl));
++			result_value = MemoryRead(state, callbacks, hl);
++			MemoryWrite(state, callbacks, de, result_value);
+ 
+ 			/* Decrement 'hl'. */
+ 			--state->l;
+@@ -1812,6 +1854,7 @@
+ 
+ 			state->f &= FLAG_MASK_CARRY | FLAG_MASK_ZERO | FLAG_MASK_SIGN;
+ 			state->f |= (state->b | state->c) != 0 ? FLAG_MASK_PARITY_OVERFLOW : 0;
++			CONDITION_UNDOCUMENTED_BLOCK(result_value + state->a);
+ 
+ 			/* This instruction requires an extra 2 cycles. */
+ 			state->cycles += 2;
+@@ -1822,6 +1865,7 @@
+ 				state->cycles += 5;
+ 
+ 				state->program_counter -= 2;
++				CONDITION_UNDOCUMENTED_REPEAT;
+ 			}
+ 
+ 			break;
+@@ -1863,6 +1907,9 @@
+ 
+ 			state->f |= FLAG_MASK_ADD_SUBTRACT;
+ 
++			state->f &= ~FLAG_MASK_UNDOCUMENTED;
++			CONDITION_UNDOCUMENTED_BLOCK(result_value - ((state->f & FLAG_MASK_HALF_CARRY) != 0 ? 1 : 0));
++
+ 			/* This instruction requires an extra 5 cycles. */
+ 			state->cycles += 5;
+ 
+@@ -1905,6 +1952,9 @@
+ 
+ 			state->f |= FLAG_MASK_ADD_SUBTRACT;
+ 
++			state->f &= ~FLAG_MASK_UNDOCUMENTED;
++			CONDITION_UNDOCUMENTED_BLOCK(result_value - ((state->f & FLAG_MASK_HALF_CARRY) != 0 ? 1 : 0));
++
+ 			/* This instruction requires an extra 5 cycles. */
+ 			state->cycles += 5;
+ 
+@@ -1947,6 +1997,9 @@
+ 
+ 			state->f |= FLAG_MASK_ADD_SUBTRACT;
+ 
++			state->f &= ~FLAG_MASK_UNDOCUMENTED;
++			CONDITION_UNDOCUMENTED_BLOCK(result_value - ((state->f & FLAG_MASK_HALF_CARRY) != 0 ? 1 : 0));
++
+ 			/* This instruction requires an extra 5 cycles. */
+ 			state->cycles += 5;
+ 
+@@ -1956,6 +2009,7 @@
+ 				state->cycles += 5;
+ 
+ 				state->program_counter -= 2;
++				CONDITION_UNDOCUMENTED_REPEAT;
+ 			}
+ 
+ 			break;
+@@ -1997,6 +2051,9 @@
+ 
+ 			state->f |= FLAG_MASK_ADD_SUBTRACT;
+ 
++			state->f &= ~FLAG_MASK_UNDOCUMENTED;
++			CONDITION_UNDOCUMENTED_BLOCK(result_value - ((state->f & FLAG_MASK_HALF_CARRY) != 0 ? 1 : 0));
++
+ 			/* This instruction requires an extra 5 cycles. */
+ 			state->cycles += 5;
+ 
+@@ -2006,6 +2063,7 @@
+ 				state->cycles += 5;
+ 
+ 				state->program_counter -= 2;
++				CONDITION_UNDOCUMENTED_REPEAT;
+ 			}
+ 
+ 			break;
