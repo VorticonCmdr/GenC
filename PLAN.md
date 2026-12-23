@@ -167,7 +167,7 @@ AGPL notice and source link.
 Firefox and Safari, and `npm test` boots a tiny generated cartridge in Node.
 *Status:* 18 Node tests pass. In headless Chrome the three games run at
 59.9 fps with 48 kHz audio and no underruns. Firefox and Safari are not
-tested yet, and the Pages workflow has never run. ZIP archives are accepted,
+tested yet. The Pages workflow has published since 2026-12-23. ZIP archives are accepted,
 which the plan did not ask for.
 
 **M1. Verification and baseline.** Native reference build of the unpatched
@@ -385,8 +385,9 @@ undecided, as of 2026-12-23:
 - **Never tried, for want of the files:** a commercial Mega CD disc, a game
   with a serial EEPROM, a game above 4 MiB, a game that reads the Sega
   Mouse. Each is tested with a generated program only.
-- **Not published:** there is no git repository and no commit. The Pages
-  workflow has never run.
+- **Published 2026-12-23** from <https://github.com/VorticonCmdr/GenC> to
+  <https://www.decompile.tools/GenC/>. The Pages workflow builds, tests and
+  deploys every push to `main`.
 - **Mode 4** is not built (M7).
 - **Upstream:** `docs/upstream.md` lists the defects found in the core.
   None has been reported.

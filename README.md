@@ -1,7 +1,9 @@
 # GenC
 
 A browser Sega Genesis / Mega Drive player built on
-[ClownMDEmu](https://github.com/Clownacy/clownmdemu-core). Choose
+[ClownMDEmu](https://github.com/Clownacy/clownmdemu-core).
+
+**[Play it at decompile.tools/GenC](https://www.decompile.tools/GenC/).** Choose
 **Open ROM** or drop your own cartridge or Mega CD disc image onto the player.
 Your file stays in the browser. No games are included.
 
@@ -68,6 +70,20 @@ export it. See [M3](docs/m3.md) for the formats.
 - **Recordings.** R records from here and stops, P replays and says whether
   the replay matches. A recording from power-on also works as a case for
   `m1:check` below.
+
+## Publishing
+
+Every push to `main` is built, tested and then published to
+[GitHub Pages](https://www.decompile.tools/GenC/) by
+[the workflow](.github/workflows/pages.yml). It runs the Node tests, the trace
+check, the report of intended changes and the fuzzers for both CPUs and the
+renderer. A failing check publishes nothing. `licenses.txt` on the site names
+the commit it was built from, which is the source the AGPL asks for. A private
+fork is built and tested but not published.
+
+The player needs a secure page, so serve it over HTTPS or from `localhost`.
+`python3 lab/lan.py` serves `build/site` to the local network over HTTPS with
+a certificate it makes itself.
 
 ## Tests
 
